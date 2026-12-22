@@ -1,0 +1,11 @@
+{
+  "appId": "com.rally.minus34",
+  "appName": "-34 Rally",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}
