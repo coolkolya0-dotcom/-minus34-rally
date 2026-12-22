@@ -77,6 +77,11 @@ jobs:
                       webView.loadFileURL(indexURL, allowingReadAccessTo: wwwURL)
                   }
               }
+
+              override func viewDidLayoutSubviews() {
+                  super.viewDidLayoutSubviews()
+                  webView.frame = view.bounds
+              }
           }
           EOF
 
@@ -92,6 +97,9 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 15.0" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UILaunchScreen dict" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UILaunchScreen:UIColorName string systemBackgroundColor" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$PLIST"
