@@ -99,6 +99,7 @@ jobs:
           cp -r www Payload/Minus34.app/www
           SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
           swiftc NativeIOS/Sources/AppDelegate.swift \
+            -parse-as-library \
             -sdk "$SDK_PATH" \
             -target arm64-apple-ios15.0 \
             -O \
