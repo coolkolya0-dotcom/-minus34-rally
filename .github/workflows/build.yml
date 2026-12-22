@@ -58,46 +58,97 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies and copy Three.js
+      - name: Prepare offline Three.js
         run: |
-          npm install
           npm install three@0.128.0 --no-save
           cp node_modules/three/build/three.min.js www/three.min.js
-          npx cap add ios
-          npx cap sync ios
 
-      - name: Install CocoaPods dependencies
+      - name: Build Native Swift WebKit IPA
         run: |
-          cd ios/App
-          pod install
+          mkdir -p NativeIOS/Sources Payload/Minus34.app
 
-      - name: Set Landscape Orientation in Info.plist
-        run: |
-          PLIST="ios/App/App/Info.plist"
-          /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" || true
+          cat << 'EOF' > NativeIOS/Sources/AppDelegate.swift
+          import UIKit
+          import WebKit
+
+          @main
+          class AppDelegate: UIResponder, UIApplicationDelegate {
+              var window: UIWindow?
+
+              func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+                  let win = UIWindow(frame: UIScreen.main.bounds)
+                  win.rootViewController = GameViewController()
+                  win.makeKeyAndVisible()
+                  self.window = win
+                  return true
+              }
+
+              func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+                  return .landscape
+              }
+          }
+
+          class GameViewController: UIViewController {
+              var webView: WKWebView!
+
+              override var prefersStatusBarHidden: Bool { return true }
+              override var prefersHomeIndicatorAutoHidden: Bool { return true }
+              override var supportedInterfaceOrientations: UIInterfaceOrientationMask { return .landscape }
+
+              override func viewDidLoad() {
+                  super.viewDidLoad()
+                  view.backgroundColor = .black
+
+                  let config = WKWebViewConfiguration()
+                  config.allowsInlineMediaPlayback = true
+                  config.mediaTypesRequiringUserActionForPlayback = []
+                  config.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
+
+                  webView = WKWebView(frame: view.bounds, configuration: config)
+                  webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                  webView.scrollView.isScrollEnabled = false
+                  webView.scrollView.bounces = false
+                  webView.scrollView.contentInsetAdjustmentBehavior = .never
+                  webView.isOpaque = false
+                  webView.backgroundColor = .black
+                  view.addSubview(webView)
+
+                  if let wwwURL = Bundle.main.url(forResource: "www", withExtension: nil) {
+                      let indexURL = wwwURL.appendingPathComponent("index.html")
+                      webView.loadFileURL(indexURL, allowingReadAccessTo: wwwURL)
+                  }
+              }
+          }
+          EOF
+
+          PLIST="Payload/Minus34.app/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string Minus34" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.rally.minus34" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleName string -34 Rally" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string -34 Rally" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundlePackageType string APPL" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string 1.0" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string 1" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :LSRequiresIPhoneOS bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 15.0" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:1 string UIInterfaceOrientationLandscapeRight" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Delete :UIStatusBarHidden" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$PLIST"
-          /usr/libexec/PlistBuddy -c "Delete :UIViewControllerBasedStatusBarAppearance" "$PLIST" || true
-          /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PLIST"
 
-      - name: Build Unsigned iOS App
-        run: |
-          xcodebuild -workspace ios/App/App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+          cp -r www Payload/Minus34.app/www
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          swiftc NativeIOS/Sources/AppDelegate.swift \
+            -sdk "$SDK_PATH" \
+            -target arm64-apple-ios15.0 \
+            -O \
+            -framework UIKit \
+            -framework WebKit \
+            -o Payload/Minus34.app/Minus34
 
-      - name: Package IPA
-        run: |
-          mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/App.app Payload/
+          chmod +x Payload/Minus34.app/Minus34
+          codesign --force --sign - Payload/Minus34.app
           zip -r minus34-ios.ipa Payload
 
       - name: Upload IPA artifact
