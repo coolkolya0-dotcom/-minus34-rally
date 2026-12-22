@@ -1,302 +1,3 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>−34°</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #030508; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif; color: #fff; }
-    canvas#gameCanvas { display: block; width: 100%; height: 100%; }
-
-    /* Главное меню в стиле оригинала */
-    #mainMenu {
-      position: fixed; inset: 0; z-index: 30;
-      display: flex; flex-direction: column; justify-content: space-between;
-      padding: max(18px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
-      background: radial-gradient(circle at 50% 40%, rgba(10, 15, 24, 0.35), rgba(3, 5, 9, 0.86));
-    }
-    .menu-top { display: flex; justify-content: space-between; align-items: center; }
-    .pill {
-      background: rgba(16, 20, 28, 0.68); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 12px; padding: 7px 13px; font-size: 13px; font-weight: 600;
-    }
-    .menu-center { text-align: center; margin: auto; }
-    .game-logo { font-size: 64px; font-weight: 300; letter-spacing: -2px; line-height: 1; text-shadow: 0 4px 24px rgba(0,0,0,0.8); }
-    .game-sub { font-size: 12px; letter-spacing: 3px; color: rgba(255,255,255,0.6); text-transform: uppercase; margin-top: 8px; }
-
-    .mode-row { display: flex; gap: 14px; justify-content: center; margin-top: 28px; }
-    .mode-btn {
-      padding: 13px 26px; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer;
-      border: 1px solid rgba(255,255,255,0.22); background: rgba(20, 25, 34, 0.72); color: #fff;
-      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    }
-    .mode-btn.primary { background: rgba(255, 255, 255, 0.92); color: #080b10; border-color: #fff; }
-    .mode-btn:active { transform: scale(0.96); }
-
-    .tod-row { display: flex; gap: 8px; justify-content: center; margin-top: 14px; }
-    .tod-chip {
-      padding: 7px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;
-      background: rgba(16, 20, 28, 0.65); border: 1px solid rgba(255,255,255,0.14); color: rgba(255,255,255,0.75);
-    }
-    .tod-chip.active { background: rgba(255,255,255,0.2); border-color: #fff; color: #fff; }
-
-    /* HUD */
-    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
-    .hud-top {
-      position: absolute; top: max(12px, env(safe-area-inset-top));
-      left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
-      display: flex; justify-content: space-between; align-items: flex-start;
-    }
-    .hud-stats { display: flex; gap: 14px; align-items: baseline; text-shadow: 0 2px 6px rgba(0,0,0,0.85); }
-    .hud-dist { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .hud-time { font-size: 16px; font-weight: 500; color: rgba(255,255,255,0.85); font-variant-numeric: tabular-nums; }
-    .hud-sub { font-size: 11px; letter-spacing: 1px; color: rgba(255,255,255,0.55); text-transform: uppercase; margin-top: 2px; }
-
-    .pacenote {
-      background: rgba(12, 16, 22, 0.52); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 7px 18px; text-align: center;
-    }
-    .pn-dir { font-size: 16px; font-weight: 600; color: #fff; }
-    .pn-spd { font-size: 12px; color: rgba(255,255,255,0.68); margin-top: 1px; }
-
-    .hud-btns { display: flex; gap: 10px; pointer-events: auto; }
-    .circle-btn {
-      width: 42px; height: 42px; border-radius: 50%;
-      background: rgba(14, 18, 25, 0.58); border: 1px solid rgba(255,255,255,0.18);
-      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-      color: #fff; font-size: 17px; display: flex; align-items: center; justify-content: center; cursor: pointer;
-    }
-    .circle-btn:active { transform: scale(0.93); background: rgba(255,255,255,0.22); }
-
-    /* Спидометр и передача слева над кнопками как на скриншоте */
-    .speed-cluster {
-      position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 82px);
-      display: flex; align-items: center; gap: 10px; text-shadow: 0 2px 10px rgba(0,0,0,0.9);
-    }
-    .gear-ring {
-      width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.55);
-      display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600;
-      background: rgba(0,0,0,0.35);
-    }
-    .speed-num { font-size: 40px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1; }
-    .speed-unit { font-size: 13px; color: rgba(255,255,255,0.75); margin-left: 2px; }
-
-    /* Счётчик заноса справа над педалями как на скриншоте */
-    #driftBox {
-      position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px);
-      text-align: right; opacity: 0; transition: opacity 0.15s; text-shadow: 0 2px 8px rgba(0,0,0,0.9);
-    }
-    #driftBox.active { opacity: 1; }
-    .drift-lbl { font-size: 11px; letter-spacing: 1.5px; color: #f59e0b; font-weight: 700; }
-    .drift-val { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
-
-    /* Сенсорные кнопки */
-    .controls-left, .controls-right {
-      position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 10px; pointer-events: auto;
-    }
-    .controls-left { left: max(16px, env(safe-area-inset-left)); }
-    .controls-right { right: max(16px, env(safe-area-inset-right)); }
-
-    .touch-pad {
-      height: 68px; border-radius: 14px;
-      background: rgba(18, 22, 30, 0.48); border: 1px solid rgba(255, 255, 255, 0.16);
-      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-      color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      font-size: 18px; font-weight: 500;
-    }
-    .pad-steer { width: 78px; font-size: 24px; }
-    .pad-pedal { width: 76px; }
-    .touch-pad span { font-size: 11px; opacity: 0.85; margin-top: 2px; }
-    .touch-pad.pressed { background: rgba(255, 255, 255, 0.25); border-color: rgba(255,255,255,0.65); }
-
-    /* Меню паузы и настроек */
-    #settingsModal {
-      position: fixed; inset: 0; z-index: 40; display: none;
-      background: rgba(6, 9, 14, 0.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-      padding: max(14px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
-      overflow-y: auto;
-    }
-    .modal-inner { max-width: 780px; margin: 0 auto; }
-    .modal-top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.12); margin-bottom: 14px; }
-    .modal-title { font-size: 26px; font-weight: 400; }
-
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; }
-    .card {
-      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 14px; padding: 12px 14px;
-    }
-    .card-head { display: flex; justify-content: space-between; font-size: 13px; color: rgba(255,255,255,0.8); margin-bottom: 8px; }
-    .card-val { color: #fff; font-weight: 600; }
-    .seg { display: flex; gap: 6px; }
-    .seg button {
-      flex: 1; padding: 7px 6px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.14);
-      background: rgba(0,0,0,0.3); color: rgba(255,255,255,0.75); font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .seg button.active { background: #fff; color: #090d14; border-color: #fff; }
-    input[type=range] { width: 100%; accent-color: #fff; }
-
-    .modal-bottom { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
-  </style>
-</head>
-<body>
-
-  <canvas id="gameCanvas"></canvas>
-
-  <div id="mainMenu">
-    <div class="menu-top">
-      <div class="pill">BMW M-Cockpit · −34°</div>
-      <button class="pill" style="cursor:pointer; color:#fff;" onclick="openSettings(false)">⚙️ Графика и камера</button>
-    </div>
-
-    <div class="menu-center">
-      <div class="game-logo">−34°</div>
-      <div class="game-sub">Зимний ралли-симулятор</div>
-      <div class="mode-row">
-        <button class="mode-btn primary" onclick="startGame('endless')">Бесконечное ралли</button>
-        <button class="mode-btn" onclick="startGame('sprint')">Спринт · 2,5 км</button>
-      </div>
-      <div class="tod-row">
-        <button id="menuDayBtn" class="tod-chip" onclick="setTimeOfDay('day')">☀️ День</button>
-        <button id="menuNightBtn" class="tod-chip active" onclick="setTimeOfDay('night')">🌙 Ночь</button>
-      </div>
-    </div>
-
-    <div style="text-align:center; font-size:11px; color:rgba(255,255,255,0.4);">
-      Синтезатор звука мотора · Живые зеркала · День и Ночь
-    </div>
-  </div>
-
-  <div id="hud">
-    <div class="hud-top">
-      <div>
-        <div class="hud-stats">
-          <span class="hud-dist" id="hudDist">0 м</span>
-          <span class="hud-time" id="hudTime">0:00.00</span>
-        </div>
-        <div class="hud-sub" id="hudSub">БЕСКОНЕЧНОЕ РАЛЛИ</div>
-      </div>
-
-      <div class="pacenote">
-        <div class="pn-dir" id="pnDir">Прямо</div>
-        <div class="pn-spd" id="pnSpd">~ 110 км/ч</div>
-      </div>
-
-      <div class="hud-btns">
-        <button class="circle-btn" id="hudTodBtn" onclick="toggleTimeOfDay()" title="День / Ночь">🌙</button>
-        <button class="circle-btn" id="hudWiperBtn" onclick="toggleWipers()" title="Дворники">🌧️</button>
-        <button class="circle-btn" onclick="openSettings(true)" title="Пауза">⏸️</button>
-      </div>
-    </div>
-
-    <div class="speed-cluster">
-      <div class="gear-ring" id="hudGear">1</div>
-      <div>
-        <span class="speed-num" id="hudSpeed">0</span>
-        <span class="speed-unit">км/ч</span>
-      </div>
-    </div>
-
-    <div id="driftBox">
-      <div class="drift-lbl">ЗАНОС</div>
-      <div class="drift-val" id="driftVal">0° · 0.0 м</div>
-    </div>
-
-    <div class="controls-left">
-      <div class="touch-pad pad-steer" id="btnLeft">‹</div>
-      <div class="touch-pad pad-steer" id="btnRight">›</div>
-    </div>
-
-    <div class="controls-right">
-      <div class="touch-pad pad-pedal" id="btnHandbrake"><span>(P)</span><span>Ручник</span></div>
-      <div class="touch-pad pad-pedal" id="btnBrake"><span>⌄</span><span>Тормоз</span></div>
-      <div class="touch-pad pad-pedal" id="btnGas"><span>^</span><span>Газ</span></div>
-    </div>
-  </div>
-
-  <div id="settingsModal">
-    <div class="modal-inner">
-      <div class="modal-top">
-        <div class="modal-title" id="modalTitle">Настройки</div>
-        <button class="circle-btn" onclick="closeSettings()">✕</button>
-      </div>
-
-      <div class="grid">
-        <div class="card">
-          <div class="card-head"><span>Время суток</span><span class="card-val" id="lblTod">Ночь</span></div>
-          <div class="seg">
-            <button id="setDayBtn" onclick="setTimeOfDay('day')">☀️ День</button>
-            <button id="setNightBtn" class="active" onclick="setTimeOfDay('night')">🌙 Ночь</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Пресет графики</span><span class="card-val" id="lblPreset">Высокое</span></div>
-          <div class="seg">
-            <button onclick="applyPreset('low')">Низко</button>
-            <button onclick="applyPreset('med')">Средне</button>
-            <button class="active" onclick="applyPreset('high')">Высоко</button>
-            <button onclick="applyPreset('ultra')">Ультра</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Масштаб рендера</span><span class="card-val" id="lblScale">90%</span></div>
-          <input type="range" id="rngScale" min="55" max="115" step="5" value="90" oninput="syncUI()" />
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Объектив камеры (FOV)</span><span class="card-val" id="lblFov">17 мм (72°)</span></div>
-          <input type="range" id="rngFov" min="58" max="86" step="2" value="72" oninput="syncUI()" />
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Отражения в зеркалах</span><span class="card-val" id="lblMirrors">Вкл (Средн.)</span></div>
-          <div class="seg">
-            <button onclick="setMirrors(0)">Выкл</button>
-            <button onclick="setMirrors(128)">Низк.</button>
-            <button class="active" onclick="setMirrors(256)">Средн.</button>
-            <button onclick="setMirrors(512)">Высок.</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Качество теней (День)</span><span class="card-val" id="lblShadows">Средние</span></div>
-          <div class="seg">
-            <button onclick="setShadows(0)">Выкл</button>
-            <button onclick="setShadows(512)">Низк.</button>
-            <button class="active" onclick="setShadows(1024)">Средн.</button>
-            <button onclick="setShadows(2048)">Высок.</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Дальность прорисовки</span><span class="card-val" id="lblDist">260 м</span></div>
-          <input type="range" id="rngDist" min="140" max="420" step="20" value="260" oninput="syncUI()" />
-        </div>
-
-        <div class="card">
-          <div class="card-head"><span>Снегопад и звук</span><span class="card-val" id="lblSound">Звук Вкл</span></div>
-          <div class="seg">
-            <button onclick="setSnow(0)">Без снега</button>
-            <button class="active" onclick="setSnow(1800)">Метель</button>
-            <button id="btnSoundToggle" class="active" onclick="toggleSound()">🔊 Звук</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="modal-bottom" id="pauseFooter">
-        <button class="mode-btn" onclick="resetCar()">На старт</button>
-        <button class="mode-btn" onclick="exitMenu()">В меню</button>
-        <button class="mode-btn primary" onclick="closeSettings()">Продолжить</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="three.min.js"></script>
-  <script src="game.js"></script>
-</body>
-</html>
 // =========================================================
 // -34° RALLY | REALISTIC COCKPIT, MIRRORS, DAY/NIGHT & AUDIO
 // =========================================================
@@ -531,3 +232,757 @@ const leatherTex = makeLeatherTexture();
 const carbonTex = makeCarbonTexture();
 const roadTex = makeSnowRoadTexture();
 const pineTex = makePineTexture();
+// === ОСВЕЩЕНИЕ И НЕБО (ДЕНЬ / НОЧЬ) ===
+const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x64748b, 0.2);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.0);
+sunLight.position.set(45, 70, 35);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = cfg.shadowRes;
+sunLight.shadow.mapSize.height = cfg.shadowRes;
+sunLight.shadow.camera.near = 5;
+sunLight.shadow.camera.far = 180;
+const shadowBound = 55;
+sunLight.shadow.camera.left = -shadowBound;
+sunLight.shadow.camera.right = shadowBound;
+sunLight.shadow.camera.top = shadowBound;
+sunLight.shadow.camera.bottom = -shadowBound;
+scene.add(sunLight);
+scene.add(sunLight.target);
+
+// Группа автомобиля и кокпита
+const carGroup = new THREE.Group();
+scene.add(carGroup);
+carGroup.add(camera);
+camera.position.set(-0.34, 1.15, 0.14);
+
+// Фары (реалистичный широкий и дальний пучок)
+const headLightL = new THREE.SpotLight(0xeef6ff, 4.2, 145, Math.PI * 0.25, 0.55, 1.1);
+headLightL.position.set(-0.66, 0.72, -1.85);
+headLightL.target.position.set(-1.6, 0.1, -38);
+carGroup.add(headLightL, headLightL.target);
+
+const headLightR = new THREE.SpotLight(0xeef6ff, 4.2, 145, Math.PI * 0.25, 0.55, 1.1);
+headLightR.position.set(0.66, 0.72, -1.85);
+headLightR.target.position.set(1.6, 0.1, -38);
+carGroup.add(headLightR, headLightR.target);
+
+// Мягкая подсветка салона ночью
+const cabinLight = new THREE.PointLight(0x00a8ff, 0.45, 1.8);
+cabinLight.position.set(-0.1, 1.05, -0.25);
+carGroup.add(cabinLight);
+
+// === РЕАЛИСТИЧНЫЙ КОКПИТ BMW M-СЕРИИ ===
+const cockpit = new THREE.Group();
+carGroup.add(cockpit);
+
+const matLeather = new THREE.MeshStandardMaterial({
+  map: leatherTex, bumpMap: leatherTex, bumpScale: 0.004, roughness: 0.68, metalness: 0.08
+});
+const matCarbon = new THREE.MeshStandardMaterial({
+  map: carbonTex, roughness: 0.28, metalness: 0.65
+});
+const matChrome = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.85 });
+const matAmbient = new THREE.MeshBasicMaterial({ color: 0x00a8ff });
+
+// Торпедо и козырёк
+const dashMain = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.32, 0.62), matLeather);
+dashMain.position.set(0, 0.74, -0.58);
+cockpit.add(dashMain);
+
+// Дверная карта слева и подоконник
+const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 1.15), matLeather);
+doorPanel.position.set(-0.79, 0.76, -0.25);
+cockpit.add(doorPanel);
+
+const doorAmbient = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.012, 0.95), matAmbient);
+doorAmbient.position.set(-0.72, 0.86, -0.22);
+cockpit.add(doorAmbient);
+
+// Карбоновая накладка и амбиентная полоса на торпедо
+const carbonBar = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.055, 0.04), matCarbon);
+carbonBar.position.set(0, 0.83, -0.28);
+cockpit.add(carbonBar);
+
+const dashAmbient = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.01, 0.045), matAmbient);
+dashAmbient.position.set(0, 0.80, -0.275);
+cockpit.add(dashAmbient);
+
+// Изогнутый цифровой дисплей (приборка + мультимедиа)
+const dashCanvas = document.createElement('canvas');
+dashCanvas.width = 640;
+dashCanvas.height = 192;
+const dCtx = dashCanvas.getContext('2d');
+const dashTex = new THREE.CanvasTexture(dashCanvas);
+
+const curvedDisplay = new THREE.Mesh(
+  new THREE.BoxGeometry(0.76, 0.165, 0.02),
+  new THREE.MeshBasicMaterial({ map: dashTex })
+);
+curvedDisplay.position.set(-0.16, 0.96, -0.45);
+curvedDisplay.rotation.x = -0.12;
+curvedDisplay.rotation.y = 0.09;
+cockpit.add(curvedDisplay);
+
+// Стойки лобового стекла и потолок
+const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.08), matLeather);
+pillarL.position.set(-0.75, 1.18, -0.35);
+pillarL.rotation.set(0.48, 0, -0.11);
+cockpit.add(pillarL);
+
+const pillarR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.08), matLeather);
+pillarR.position.set(0.75, 1.18, -0.35);
+pillarR.rotation.set(0.48, 0, 0.11);
+cockpit.add(pillarR);
+
+const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.08, 0.26), matLeather);
+roofHeader.position.set(0, 1.45, -0.14);
+cockpit.add(roofHeader);
+
+// === ЖИВЫЕ ЗЕРКАЛА ЗАДНЕГО ВИДА (САЛОННОЕ И БОКОВОЕ) ===
+let mirrorTarget = new THREE.WebGLRenderTarget(cfg.mirrorRes, cfg.mirrorRes);
+const mirrorCamRear = new THREE.PerspectiveCamera(52, 2.6, 0.2, 130);
+mirrorCamRear.position.set(0, 1.25, 0.4);
+mirrorCamRear.rotation.y = Math.PI;
+carGroup.add(mirrorCamRear);
+
+const mirrorCamSide = new THREE.PerspectiveCamera(48, 1.5, 0.2, 130);
+mirrorCamSide.position.set(-0.88, 0.98, -0.25);
+mirrorCamSide.rotation.y = Math.PI - 0.14;
+carGroup.add(mirrorCamSide);
+
+// Салонное зеркало
+const rearMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.028), matCarbon);
+rearMirrorFrame.position.set(0.02, 1.34, -0.24);
+rearMirrorFrame.rotation.y = -0.16;
+cockpit.add(rearMirrorFrame);
+
+const rearMirrorGlass = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.22, 0.056),
+  new THREE.MeshBasicMaterial({ map: mirrorTarget.texture })
+);
+rearMirrorGlass.position.set(0.02, 1.34, -0.224);
+rearMirrorGlass.rotation.y = -0.16;
+rearMirrorGlass.scale.x = -1;
+cockpit.add(rearMirrorGlass);
+
+// Левое боковое зеркало (корпус + отражение)
+const sideMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.105, 0.09), matCarbon);
+sideMirrorHousing.position.set(-0.85, 0.96, -0.42);
+sideMirrorHousing.rotation.y = 0.28;
+cockpit.add(sideMirrorHousing);
+
+const sideMirrorGlass = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.155, 0.085),
+  new THREE.MeshBasicMaterial({ map: mirrorTarget.texture })
+);
+sideMirrorGlass.position.set(-0.845, 0.96, -0.372);
+sideMirrorGlass.rotation.y = 0.28;
+sideMirrorGlass.scale.x = -1;
+cockpit.add(sideMirrorGlass);
+
+// === ЛОБОВОЕ СТЕКЛО СО СНЕГОМ И ДВОРНИКАМИ ===
+const glassCanvas = document.createElement('canvas');
+glassCanvas.width = 512;
+glassCanvas.height = 256;
+const gCtx = glassCanvas.getContext('2d');
+const glassTex = new THREE.CanvasTexture(glassCanvas);
+
+function paintWindshieldSnow() {
+  gCtx.clearRect(0, 0, 512, 256);
+  // Иней по краям стекла
+  const grad = gCtx.createRadialGradient(256, 155, 90, 256, 130, 270);
+  grad.addColorStop(0, 'rgba(220, 235, 255, 0.0)');
+  grad.addColorStop(0.75, 'rgba(220, 235, 255, 0.16)');
+  grad.addColorStop(1, 'rgba(235, 245, 255, 0.48)');
+  gCtx.fillStyle = grad;
+  gCtx.fillRect(0, 0, 512, 256);
+
+  for (let i = 0; i < 420; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 256;
+    // Оставляем сектор работы дворников чище
+    const inWiperZone = y > 65 && y < 235 && x > 65 && x < 445;
+    if (!inWiperZone || Math.random() > 0.85) {
+      gCtx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      gCtx.beginPath();
+      gCtx.arc(x, y, 1 + Math.random() * 1.8, 0, Math.PI * 2);
+      gCtx.fill();
+    }
+  }
+  glassTex.needsUpdate = true;
+}
+paintWindshieldSnow();
+
+const windshield = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.44, 0.62),
+  new THREE.MeshBasicMaterial({ map: glassTex, transparent: true, depthWrite: false, opacity: 0.72 })
+);
+windshield.position.set(0, 1.15, -0.52);
+windshield.rotation.x = -0.48;
+cockpit.add(windshield);
+
+// Дворники
+const wiperPivotL = new THREE.Group();
+wiperPivotL.position.set(-0.42, 0.90, -0.64);
+cockpit.add(wiperPivotL);
+const wiperBladeL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.012, 0.012), matLeather);
+wiperBladeL.position.set(0.22, 0.02, 0);
+wiperPivotL.add(wiperBladeL);
+
+const wiperPivotR = new THREE.Group();
+wiperPivotR.position.set(0.06, 0.90, -0.64);
+cockpit.add(wiperPivotR);
+const wiperBladeR = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.012, 0.012), matLeather);
+wiperBladeR.position.set(0.21, 0.02, 0);
+wiperPivotR.add(wiperBladeR);
+
+// === СПОРТИВНЫЙ РУЛЬ BMW M (НА ПРАВИЛЬНОЙ ВЫСОТЕ) ===
+const wheelGroup = new THREE.Group();
+wheelGroup.position.set(-0.34, 0.86, -0.25);
+wheelGroup.rotation.x = -0.34;
+cockpit.add(wheelGroup);
+
+const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.019, 14, 36), matLeather);
+wheelGroup.add(wheelRim);
+
+const zeroMark = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0xff2a55 }));
+zeroMark.position.set(0, 0.155, 0);
+wheelGroup.add(zeroMark);
+
+const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.062, 0.036, 22), matCarbon);
+wheelHub.rotation.x = Math.PI / 2;
+wheelGroup.add(wheelHub);
+
+const spokeL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.024, 0.018), matCarbon);
+spokeL.position.set(-0.075, -0.008, 0);
+wheelGroup.add(spokeL);
+
+const spokeR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.024, 0.018), matCarbon);
+spokeR.position.set(0.075, -0.008, 0);
+wheelGroup.add(spokeR);
+
+const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.018), matCarbon);
+spokeB.position.set(0, -0.085, 0);
+wheelGroup.add(spokeB);
+
+// Подрулевые лепестки
+const paddleL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.085, 0.01), matChrome);
+paddleL.position.set(-0.105, 0.03, -0.025);
+wheelGroup.add(paddleL);
+
+const paddleR = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.085, 0.01), matChrome);
+paddleR.position.set(0.105, 0.03, -0.025);
+wheelGroup.add(paddleR);
+
+// Капот автомобиля
+const hood = new THREE.Mesh(
+  new THREE.BoxGeometry(1.48, 0.07, 1.38),
+  new THREE.MeshStandardMaterial({ color: 0x161e2b, roughness: 0.22, metalness: 0.78 })
+);
+hood.position.set(0, 0.75, -1.35);
+hood.rotation.x = 0.055;
+cockpit.add(hood);
+
+// === ПРОЦЕДУРНАЯ ЗИМНЯЯ ТРАССА И ХВОЙНЫЙ ЛЕС ===
+function roadCenterX(z) {
+  return Math.sin(z * 0.0062) * 40 + Math.sin(z * 0.0165) * 14 + Math.cos(z * 0.0028) * 26;
+}
+
+function roadSlope(z) {
+  const dz = 1.0;
+  return (roadCenterX(z - dz) - roadCenterX(z + dz)) / (2 * dz);
+}
+
+const SEG_COUNT = 135;
+const SEG_LEN = 4.0;
+const ROAD_WIDTH = 9.4;
+const segments = [];
+
+const matRoad = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.62, metalness: 0.12 });
+const matBank = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.94 });
+const matTrunk = new THREE.MeshStandardMaterial({ color: 0x261812, roughness: 0.95 });
+const matFoliage = new THREE.MeshStandardMaterial({ map: pineTex, roughness: 0.88 });
+const matPost = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+const matReflector = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+
+for (let i = 0; i < SEG_COUNT; i++) {
+  const g = new THREE.Group();
+
+  const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, SEG_LEN + 0.15), matRoad);
+  roadMesh.rotation.x = -Math.PI / 2;
+  roadMesh.receiveShadow = true;
+  g.add(roadMesh);
+
+  // Сугробы вдоль обочины
+  const bankL = new THREE.Mesh(new THREE.BoxGeometry(34, 0.65, SEG_LEN + 0.15), matBank);
+  bankL.position.set(-ROAD_WIDTH / 2 - 17, 0.24, 0);
+  bankL.receiveShadow = true;
+  g.add(bankL);
+
+  const bankR = new THREE.Mesh(new THREE.BoxGeometry(34, 0.65, SEG_LEN + 0.15), matBank);
+  bankR.position.set(ROAD_WIDTH / 2 + 17, 0.24, 0);
+  bankR.receiveShadow = true;
+  g.add(bankR);
+
+  // Дорожные столбики со светоотражателями
+  if (i % 5 === 0) {
+    for (let s of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.95, 0.06), matPost);
+      post.position.set(s * (ROAD_WIDTH / 2 + 0.35), 0.45, 0);
+      const ref = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.07), matReflector);
+      ref.position.set(s * (ROAD_WIDTH / 2 + 0.35), 0.78, 0);
+      g.add(post, ref);
+    }
+  }
+
+  // Многоярусные тёмные ели с текстурой хвои
+  for (let t = 0; t < 4; t++) {
+    const side = t % 2 === 0 ? -1 : 1;
+    const distFromRoad = ROAD_WIDTH / 2 + 2.2 + Math.random() * 20;
+    const tree = new THREE.Group();
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 2.4, 6), matTrunk);
+    trunk.position.y = 1.2;
+    trunk.castShadow = true;
+    tree.add(trunk);
+
+    for (let tier = 0; tier < 4; tier++) {
+      const r = 1.85 - tier * 0.36;
+      const h = 2.6 - tier * 0.25;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 8), matFoliage);
+      cone.position.y = 2.4 + tier * 1.35;
+      cone.rotation.y = tier * 0.7;
+      cone.castShadow = true;
+      tree.add(cone);
+    }
+
+    const scale = 0.8 + Math.random() * 0.85;
+    tree.scale.set(scale, scale, scale);
+    tree.position.set(side * distFromRoad, 0, (Math.random() - 0.5) * SEG_LEN);
+    g.add(tree);
+  }
+
+  scene.add(g);
+  segments.push(g);
+}
+
+// === СНЕГОПАД И СНЕЖНАЯ ПЫЛЬ ИЗ-ПОД КОЛЁС ===
+const MAX_SNOW = 2400;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(MAX_SNOW * 3);
+for (let i = 0; i < MAX_SNOW; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 42;
+  snowPos[i * 3 + 1] = Math.random() * 14;
+  snowPos[i * 3 + 2] = -Math.random() * 50;
+}
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+snowGeo.setDrawRange(0, cfg.snowCount);
+const snowMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.12, transparent: true, opacity: 0.88 });
+const snowPoints = new THREE.Points(snowGeo, snowMat);
+scene.add(snowPoints);
+
+// === ДЕНЬ И НОЧЬ ===
+function setTimeOfDay(mode) {
+  cfg.timeOfDay = mode;
+  const isDay = mode === 'day';
+
+  if (isDay) {
+    scene.background = new THREE.Color(0xcbd5e1);
+    scene.fog = new THREE.FogExp2(0xcbd5e1, 1.75 / cfg.drawDist);
+    hemiLight.color.setHex(0xf8fafc);
+    hemiLight.groundColor.setHex(0x94a3b8);
+    hemiLight.intensity = 1.1;
+    sunLight.intensity = 1.5;
+    headLightL.intensity = 0.0;
+    headLightR.intensity = 0.0;
+    cabinLight.intensity = 0.05;
+    renderer.toneMappingExposure = 1.0;
+  } else {
+    scene.background = new THREE.Color(0x030509);
+    scene.fog = new THREE.FogExp2(0x030509, 2.2 / cfg.drawDist);
+    hemiLight.color.setHex(0x1e293b);
+    hemiLight.groundColor.setHex(0x060911);
+    hemiLight.intensity = 0.18;
+    sunLight.intensity = 0.0;
+    headLightL.intensity = 4.2;
+    headLightR.intensity = 4.2;
+    cabinLight.intensity = 0.45;
+    renderer.toneMappingExposure = 1.25;
+  }
+
+  document.getElementById('lblTod').textContent = isDay ? 'День' : 'Ночь';
+  document.getElementById('hudTodBtn').textContent = isDay ? '☀️' : '🌙';
+  document.getElementById('setDayBtn').classList.toggle('active', isDay);
+  document.getElementById('setNightBtn').classList.toggle('active', !isDay);
+  document.getElementById('menuDayBtn').classList.toggle('active', isDay);
+  document.getElementById('menuNightBtn').classList.toggle('active', !isDay);
+}
+
+function toggleTimeOfDay() {
+  setTimeOfDay(cfg.timeOfDay === 'day' ? 'night' : 'day');
+}
+
+function toggleWipers() {
+  cfg.wipersOn = !cfg.wipersOn;
+}
+
+function toggleSound() {
+  cfg.soundOn = !cfg.soundOn;
+  document.getElementById('lblSound').textContent = cfg.soundOn ? 'Звук Вкл' : 'Звук Выкл';
+  document.getElementById('btnSoundToggle').classList.toggle('active', cfg.soundOn);
+}
+
+// === НАСТРОЙКИ ГРАФИКИ И КАМЕРЫ ===
+function applyPreset(level) {
+  const map = { low: 'Низкое', med: 'Среднее', high: 'Высокое', ultra: 'Ультра' };
+  document.getElementById('lblPreset').textContent = map[level];
+  if (level === 'low') {
+    document.getElementById('rngScale').value = 70;
+    document.getElementById('rngDist').value = 160;
+    setMirrors(0); setShadows(0); setSnow(0);
+  } else if (level === 'med') {
+    document.getElementById('rngScale').value = 85;
+    document.getElementById('rngDist').value = 220;
+    setMirrors(128); setShadows(512); setSnow(900);
+  } else if (level === 'high') {
+    document.getElementById('rngScale').value = 95;
+    document.getElementById('rngDist').value = 280;
+    setMirrors(256); setShadows(1024); setSnow(1800);
+  } else if (level === 'ultra') {
+    document.getElementById('rngScale').value = 110;
+    document.getElementById('rngDist').value = 380;
+    setMirrors(512); setShadows(2048); setSnow(2400);
+  }
+  syncUI();
+}
+
+function syncUI() {
+  const sc = parseInt(document.getElementById('rngScale').value, 10);
+  const fov = parseInt(document.getElementById('rngFov').value, 10);
+  const dist = parseInt(document.getElementById('rngDist').value, 10);
+
+  cfg.renderScale = sc / 100;
+  cfg.fov = fov;
+  cfg.drawDist = dist;
+
+  document.getElementById('lblScale').textContent = sc + '%';
+  document.getElementById('lblFov').textContent = `${Math.round(1250 / fov)} мм (${fov}°)`;
+  document.getElementById('lblDist').textContent = dist + ' м';
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * cfg.renderScale);
+  camera.fov = cfg.fov;
+  camera.far = cfg.drawDist;
+  camera.updateProjectionMatrix();
+  setTimeOfDay(cfg.timeOfDay);
+}
+
+function setMirrors(res) {
+  cfg.mirrorRes = res;
+  const lbl = { 0: 'Выкл', 128: 'Вкл (Низк.)', 256: 'Вкл (Средн.)', 512: 'Вкл (Высок.)' };
+  document.getElementById('lblMirrors').textContent = lbl[res];
+  if (res > 0) {
+    mirrorTarget.setSize(res, res);
+  }
+}
+
+function setShadows(res) {
+  cfg.shadowRes = res;
+  const lbl = { 0: 'Выкл', 512: 'Низкие', 1024: 'Средние', 2048: 'Высокие' };
+  document.getElementById('lblShadows').textContent = lbl[res];
+  renderer.shadowMap.enabled = res > 0;
+  sunLight.castShadow = res > 0;
+  if (res > 0) {
+    sunLight.shadow.mapSize.set(res, res);
+    if (sunLight.shadow.map) {
+      sunLight.shadow.map.dispose();
+      sunLight.shadow.map = null;
+    }
+  }
+}
+
+function setSnow(count) {
+  cfg.snowCount = count;
+  snowGeo.setDrawRange(0, count);
+}
+
+// === УПРАВЛЕНИЕ И ИНТЕРФЕЙС ===
+function bindPad(id, key) {
+  const el = document.getElementById(id);
+  const down = (e) => { e.preventDefault(); initAudio(); input[key] = true; el.classList.add('pressed'); };
+  const up = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('pressed'); };
+  el.addEventListener('touchstart', down, { passive: false });
+  el.addEventListener('touchend', up, { passive: false });
+  el.addEventListener('touchcancel', up, { passive: false });
+  el.addEventListener('mousedown', down);
+  el.addEventListener('mouseup', up);
+  el.addEventListener('mouseleave', up);
+}
+
+bindPad('btnLeft', 'left');
+bindPad('btnRight', 'right');
+bindPad('btnGas', 'gas');
+bindPad('btnBrake', 'brake');
+bindPad('btnHandbrake', 'handbrake');
+
+function startGame(mode) {
+  initAudio();
+  state.mode = mode;
+  state.playing = true;
+  state.paused = false;
+  document.getElementById('mainMenu').style.display = 'none';
+  document.getElementById('hud').style.display = 'block';
+  document.getElementById('hudSub').textContent = mode === 'sprint' ? 'СПРИНТ · 2,5 КМ' : 'БЕСКОНЕЧНОЕ РАЛЛИ';
+  resetCar();
+}
+
+function resetCar() {
+  state.dist = 0;
+  state.time = 0;
+  state.speed = 0;
+  state.z = 0;
+  state.x = roadCenterX(0);
+  state.heading = Math.atan(roadSlope(0));
+  state.velAngle = state.heading;
+  state.driftDeg = 0;
+  state.driftDist = 0;
+  closeSettings();
+}
+
+function openSettings(fromPause) {
+  state.paused = true;
+  document.getElementById('modalTitle').textContent = fromPause ? 'Пауза' : 'Графика и камера';
+  document.getElementById('pauseFooter').style.display = fromPause ? 'flex' : 'none';
+  document.getElementById('settingsModal').style.display = 'block';
+}
+
+function closeSettings() {
+  state.paused = false;
+  document.getElementById('settingsModal').style.display = 'none';
+}
+
+function exitMenu() {
+  state.playing = false;
+  state.paused = false;
+  document.getElementById('settingsModal').style.display = 'none';
+  document.getElementById('hud').style.display = 'none';
+  document.getElementById('mainMenu').style.display = 'flex';
+}
+
+// === ЦИФРОВАЯ ПРИБОРНАЯ ПАНЕЛЬ ===
+function updateDashboard() {
+  const kmh = Math.round(Math.abs(state.speed) * 3.6);
+  dCtx.fillStyle = '#060911';
+  dCtx.fillRect(0, 0, 640, 192);
+
+  const rpmPct = Math.min(1, Math.max(0, (state.rpm - 850) / 6650));
+  const grad = dCtx.createLinearGradient(28, 0, 612, 0);
+  grad.addColorStop(0, '#00a8ff');
+  grad.addColorStop(0.65, '#38bdf8');
+  grad.addColorStop(0.85, '#f59e0b');
+  grad.addColorStop(1, '#ff2a55');
+
+  dCtx.fillStyle = 'rgba(255,255,255,0.08)';
+  dCtx.fillRect(28, 24, 584, 14);
+  dCtx.fillStyle = grad;
+  dCtx.fillRect(28, 24, 584 * rpmPct, 14);
+
+  dCtx.fillStyle = '#ffffff';
+  dCtx.font = '300 66px -apple-system, sans-serif';
+  dCtx.textAlign = 'center';
+  dCtx.fillText(kmh, 165, 134);
+
+  dCtx.fillStyle = '#94a3b8';
+  dCtx.font = '600 16px -apple-system, sans-serif';
+  dCtx.fillText('КМ/Ч', 165, 162);
+
+  dCtx.strokeStyle = '#ff2a55';
+  dCtx.lineWidth = 3;
+  dCtx.strokeRect(295, 76, 62, 72);
+  dCtx.fillStyle = '#ffffff';
+  dCtx.font = 'bold 42px -apple-system, sans-serif';
+  dCtx.fillText(state.gear, 326, 128);
+
+  // M-триколор и температура -34°C на мультимедиа
+  dCtx.fillStyle = '#00a8ff'; dCtx.fillRect(405, 84, 8, 56);
+  dCtx.fillStyle = '#1d4ed8'; dCtx.fillRect(416, 84, 8, 56);
+  dCtx.fillStyle = '#ff2a55'; dCtx.fillRect(427, 84, 8, 56);
+
+  dCtx.fillStyle = '#e2e8f0';
+  dCtx.font = '500 28px -apple-system, sans-serif';
+  dCtx.fillText('−34°C', 525, 122);
+
+  dashTex.needsUpdate = true;
+}
+
+// === ФИЗИКА ДРИФТА И ОБНОВЛЕНИЕ МИРА ===
+let lastFrame = performance.now();
+let frameCounter = 0;
+
+function stepPhysics(dt) {
+  // Отстрел выхлопа при резком сбросе газа на высоких оборотах
+  if (state.lastGas && !input.gas && state.rpm > 4500) {
+    triggerExhaustPop();
+  }
+  state.lastGas = input.gas;
+
+  const targetSteer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+  state.steer += (targetSteer - state.steer) * Math.min(1, dt * 9.5);
+  wheelGroup.rotation.z = state.steer * 1.45;
+
+  const maxSpd = 46;
+  if (input.gas) {
+    state.speed += (maxSpd - state.speed) * dt * 0.72;
+  } else if (input.brake) {
+    state.speed -= dt * 25;
+  } else {
+    state.speed *= Math.pow(0.56, dt);
+  }
+  if (input.handbrake) {
+    state.speed *= Math.pow(0.36, dt);
+  }
+  state.speed = Math.max(-8, Math.min(maxSpd, state.speed));
+
+  const spdFactor = Math.min(1, Math.abs(state.speed) / 7.5);
+  const turnRate = state.steer * 1.8 * spdFactor * (input.handbrake ? 1.42 : 1.0);
+  state.heading += turnRate * dt;
+
+  const grip = input.handbrake ? 1.25 : (input.gas ? 2.45 : 4.1);
+  state.velAngle += (state.heading - state.velAngle) * Math.min(1, dt * grip);
+
+  state.x -= Math.sin(state.velAngle) * state.speed * dt;
+  state.z -= Math.cos(state.velAngle) * state.speed * dt;
+  state.dist = Math.max(0, -state.z);
+  state.time += dt;
+
+  // Мягкий снежный бруствер по краям дороги
+  const center = roadCenterX(state.z);
+  const off = state.x - center;
+  if (Math.abs(off) > ROAD_WIDTH / 2 + 0.5) {
+    state.speed *= Math.pow(0.22, dt);
+    state.x = center + Math.sign(off) * (ROAD_WIDTH / 2 + 0.5);
+  }
+
+  // Занос
+  const slip = state.heading - state.velAngle;
+  const deg = Math.round(Math.abs(slip) * (180 / Math.PI));
+  const driftBox = document.getElementById('driftBox');
+  if (deg >= 10 && state.speed > 6.5) {
+    state.driftDeg = deg;
+    state.driftDist += state.speed * dt;
+    driftBox.classList.add('active');
+    document.getElementById('driftVal').textContent = `${state.driftDeg}° · ${state.driftDist.toFixed(1)} м`;
+  } else {
+    state.driftDist = 0;
+    driftBox.classList.remove('active');
+  }
+
+  // Передачи и обороты
+  const kmh = Math.round(Math.abs(state.speed) * 3.6);
+  state.gear = kmh < 34 ? 1 : kmh < 66 ? 2 : kmh < 102 ? 3 : kmh < 138 ? 4 : 5;
+  const gMin = [0, 0, 30, 62, 98, 134][state.gear];
+  const gMax = [0, 36, 70, 108, 144, 180][state.gear];
+  state.rpm = 1050 + ((kmh - gMin) / (gMax - gMin)) * 5850 + (input.gas ? 550 : 0);
+
+  carGroup.position.set(state.x, 0, state.z);
+  carGroup.rotation.y = state.heading;
+  camera.rotation.z = -state.steer * 0.022 + slip * 0.16;
+
+  sunLight.position.set(state.x + 45, 70, state.z + 35);
+  sunLight.target.position.set(state.x, 0, state.z - 20);
+
+  // Обновление сегментов трассы
+  const baseIdx = Math.floor(-state.z / SEG_LEN) - 12;
+  for (let i = 0; i < SEG_COUNT; i++) {
+    const idx = baseIdx + i;
+    const z = -idx * SEG_LEN;
+    segments[i].position.set(roadCenterX(z), 0, z);
+    segments[i].rotation.y = Math.atan(roadSlope(z));
+  }
+
+  // Снежинки
+  const posArr = snowGeo.attributes.position.array;
+  for (let i = 0; i < cfg.snowCount; i++) {
+    posArr[i * 3 + 1] -= dt * 4.2;
+    if (posArr[i * 3 + 1] < 0) {
+      posArr[i * 3] = state.x + (Math.random() - 0.5) * 42;
+      posArr[i * 3 + 1] = 12 + Math.random() * 4;
+      posArr[i * 3 + 2] = state.z - Math.random() * 50;
+    }
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  // Дворники
+  if (cfg.wipersOn) {
+    state.wiperPhase += dt * 4.2;
+    const ang = Math.max(0, Math.sin(state.wiperPhase)) * 1.15;
+    wiperPivotL.rotation.z = -ang;
+    wiperPivotR.rotation.z = -ang;
+  }
+
+  // Штурман
+  const futureSlope = roadSlope(state.z - 46) - roadSlope(state.z);
+  const pnDir = document.getElementById('pnDir');
+  const pnSpd = document.getElementById('pnSpd');
+  if (futureSlope > 0.16) {
+    pnDir.textContent = 'Влево';
+    pnSpd.textContent = futureSlope > 0.34 ? '~ 55 км/ч' : '~ 80 км/ч';
+  } else if (futureSlope < -0.16) {
+    pnDir.textContent = 'Вправо';
+    pnSpd.textContent = futureSlope < -0.34 ? '~ 55 км/ч' : '~ 80 км/ч';
+  } else {
+    pnDir.textContent = 'Прямо';
+    pnSpd.textContent = '~ 110 км/ч';
+  }
+
+  // HUD
+  document.getElementById('hudSpeed').textContent = kmh;
+  document.getElementById('hudGear').textContent = state.gear;
+  document.getElementById('hudDist').textContent = Math.round(state.dist) + ' м';
+  const mins = Math.floor(state.time / 60);
+  const secs = (state.time % 60).toFixed(2).padStart(5, '0');
+  document.getElementById('hudTime').textContent = `${mins}:${secs}`;
+
+  if (state.mode === 'sprint' && state.dist >= 2500) {
+    alert(`Спринт 2,5 км пройден за ${mins}:${secs}!`);
+    exitMenu();
+  }
+}
+
+function renderLoop(now) {
+  requestAnimationFrame(renderLoop);
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  frameCounter++;
+
+  if (state.playing && !state.paused) {
+    stepPhysics(dt);
+    updateDashboard();
+    updateAudio();
+  } else if (!state.playing) {
+    carGroup.position.set(roadCenterX(0), 0, 0);
+    carGroup.rotation.y = Math.atan(roadSlope(0));
+    updateDashboard();
+  }
+
+  // Рендер отражений в зеркалах (через кадр для плавных 60 FPS на iPhone)
+  if (cfg.mirrorRes > 0 && frameCounter % 2 === 0) {
+    cockpit.visible = false;
+    renderer.setRenderTarget(mirrorTarget);
+    renderer.render(scene, mirrorCamRear);
+    renderer.setRenderTarget(null);
+    cockpit.visible = true;
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+setTimeOfDay('night');
+renderLoop(performance.now());
