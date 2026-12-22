@@ -782,6 +782,7 @@ function restartRun() {
   state.x = roadCenterX(0);
   state.heading = Math.atan(roadSlope(0));
   state.velAngle = state.heading;
+  state.slipAng = 0;
   state.driftDeg = 0;
   state.driftDist = 0;
   input.left = input.right = input.gas = input.brake = input.handbrake = false;
