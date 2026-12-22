@@ -22,6 +22,8 @@ workflows:
         script: |
           set -e
           PLIST="ios/App/App/Info.plist"
+          /usr/libexec/PlistBuddy -c "Delete :MinimumOSVersion" "$PLIST" || true
+          /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 15.0" "$PLIST"
           /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PLIST"
@@ -30,7 +32,7 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :UIStatusBarHidden bool true" "$PLIST"
           /usr/libexec/PlistBuddy -c "Delete :UIViewControllerBasedStatusBarAppearance" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PLIST"
-      - name: Build Unsigned IPA
+      - name: Build and Prepare IPA for Sideloading
         script: |
           set -e
           xcodebuild -workspace ios/App/App.xcworkspace \
@@ -44,6 +46,8 @@ workflows:
             CODE_SIGN_IDENTITY=""
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/App.app Payload/
+          find Payload/App.app/Frameworks -name "*.framework" -exec codesign --force --sign - {} \; || true
+          codesign --force --sign - Payload/App.app || true
           zip -r minus34-ios.ipa Payload
           zip minus34-ios.ipa.zip minus34-ios.ipa
     artifacts:
