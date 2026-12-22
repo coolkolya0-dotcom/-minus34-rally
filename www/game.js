@@ -870,26 +870,51 @@ function stepPhysics(dt) {
   state.steer += (targetSteer - state.steer) * Math.min(1, dt * 9.5);
   wheelGroup.rotation.z = state.steer * 1.45;
 
+    // === НЕДРИФТОВАЯ ФИЗИКА: машина едет туда, куда смотрят колёса ===
   const maxSpd = 46;
-  if (input.gas && !state.finished) {
-    state.speed += (maxSpd - state.speed) * dt * 0.72;
-  } else if (input.brake || state.finished) {
+  const WHEELBASE = 2.7;
+  const MU_ROAD = 0.62;
+  const MU_BRAKE = 0.50;
+
+  if (state.finished) {
     state.speed -= dt * 25;
-    if (state.finished && state.speed < 0) state.speed = 0;
+    if (state.speed < 0) state.speed = 0;
+  } else if (input.brake) {
+    if (state.speed > 0.2) state.speed -= MU_BRAKE * 9.81 * dt * 1.1;
+    else state.speed -= dt * 4.0;
+  } else if (input.gas) {
+    const accel = 9.0 * Math.max(0, 1 - state.speed / maxSpd);
+    state.speed += accel * dt * (state.speed < 0 ? 2.5 : 1.0);
   } else {
-    state.speed *= Math.pow(0.56, dt);
+    const drag = 0.9 + state.speed * 0.045;
+    state.speed -= Math.sign(state.speed) * Math.min(Math.abs(state.speed), drag * dt);
   }
-  if (input.handbrake) {
-    state.speed *= Math.pow(0.36, dt);
+  if (input.handbrake && state.speed > 0) {
+    state.speed -= 6.0 * dt;
   }
   state.speed = Math.max(-8, Math.min(maxSpd, state.speed));
 
-  const spdFactor = Math.min(1, Math.abs(state.speed) / 7.5);
-  const turnRate = state.steer * 1.8 * spdFactor * (input.handbrake ? 1.42 : 1.0);
-  state.heading += turnRate * dt;
+  const v = state.speed;
+  const av = Math.abs(v);
+  const maxWheelAngle = 0.46 / (1 + Math.pow(av / 21, 2)) + 0.035;
+  const wheelAngle = state.steer * maxWheelAngle;
 
-  const grip = input.handbrake ? 1.25 : (input.gas ? 2.45 : 4.1);
-  state.velAngle += (state.heading - state.velAngle) * Math.min(1, dt * grip);
+  let yawRate = (v * Math.tan(wheelAngle)) / WHEELBASE;
+
+  const aLatMax = MU_ROAD * 9.81 * (input.handbrake ? 0.75 : 1.0) *
+                  (input.gas && av > 20 ? 0.94 : 1.0);
+  const aLatWant = Math.abs(v * yawRate);
+  let overLimit = 0;
+  if (aLatWant > aLatMax && av > 0.5) {
+    yawRate = Math.sign(yawRate) * aLatMax / av;
+    overLimit = Math.min(1, (aLatWant - aLatMax) / aLatMax);
+  }
+  state.heading += yawRate * dt;
+
+  const slipTarget = -Math.sign(yawRate || 1) * overLimit * 0.22 *
+                     (input.handbrake ? 1.8 : 1.0);
+  state.slipAng = (state.slipAng || 0) + (slipTarget - (state.slipAng || 0)) * Math.min(1, dt * 6);
+  state.velAngle = state.heading + state.slipAng;
 
   state.x -= Math.sin(state.velAngle) * state.speed * dt;
   state.z -= Math.cos(state.velAngle) * state.speed * dt;
@@ -898,13 +923,6 @@ function stepPhysics(dt) {
 
   if (state.mode === 'sprint' && state.dist >= 2500 && !state.finished) {
     state.finished = true;
-  }
-
-  const center = roadCenterX(state.z);
-  const off = state.x - center;
-  if (Math.abs(off) > ROAD_WIDTH / 2 + 0.5) {
-    state.speed *= Math.pow(0.22, dt);
-    state.x = center + Math.sign(off) * (ROAD_WIDTH / 2 + 0.5);
   }
 
   const slip = state.heading - state.velAngle;
