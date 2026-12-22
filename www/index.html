@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>-34° Rally | Day & Night</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #05070a; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; color: #fff; }
+    canvas#gameCanvas { display: block; width: 100%; height: 100%; }
+
+    /* Общий стиль стекла */
+    .glass {
+      background: rgba(14, 18, 26, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+    }
+
+    /* Стартовое меню */
+    #mainMenu {
+      position: fixed; inset: 0; z-index: 30;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: max(20px, env(safe-area-inset-top)) max(28px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(28px, env(safe-area-inset-left));
+      background: radial-gradient(circle at 50% 35%, rgba(20, 32, 52, 0.65), rgba(5, 7, 12, 0.92));
+    }
+    .menu-top { display: flex; justify-content: space-between; align-items: center; }
+    .badge { padding: 6px 12px; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; color: #7dd3fc; }
+    .menu-center { text-align: center; margin: auto; }
+    .title { font-size: 56px; font-weight: 800; letter-spacing: -1.5px; line-height: 1; }
+    .subtitle { font-size: 14px; color: rgba(255,255,255,0.65); margin-top: 6px; letter-spacing: 2px; text-transform: uppercase; }
+
+    .mode-grid { display: flex; gap: 16px; justify-content: center; margin-top: 26px; flex-wrap: wrap; }
+    .btn-primary {
+      padding: 14px 28px; font-size: 16px; font-weight: 700; color: #05070a;
+      background: #fff; border: none; border-radius: 14px; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(255,255,255,0.18);
+    }
+    .btn-secondary {
+      padding: 14px 24px; font-size: 16px; font-weight: 600; color: #fff;
+      cursor: pointer;
+    }
+    .btn-primary:active, .btn-secondary:active { transform: scale(0.96); }
+
+    /* HUD во время заезда */
+    #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
+    .hud-top {
+      position: absolute; top: max(12px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right));
+      display: flex; justify-content: space-between; align-items: flex-start;
+    }
+    .stats-box { padding: 8px 14px; display: flex; gap: 16px; align-items: center; font-variant-numeric: tabular-nums; }
+    .stat-val { font-size: 18px; font-weight: 700; }
+    .stat-lbl { font-size: 11px; color: rgba(255,255,255,0.6); text-transform: uppercase; }
+
+    /* Штурман */
+    .pacenote {
+      padding: 8px 18px; text-align: center; min-width: 170px;
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+    .pn-dir { font-size: 18px; font-weight: 800; color: #38bdf8; }
+    .pn-spd { font-size: 12px; color: rgba(255,255,255,0.75); margin-top: 2px; }
+
+    .top-actions { display: flex; gap: 10px; pointer-events: auto; }
+    .icon-btn {
+      width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+      font-size: 18px; color: #fff; cursor: pointer;
+    }
+
+    /* Индикатор заноса */
+    #driftBox {
+      position: absolute; right: max(18px, env(safe-area-inset-right)); top: 72px;
+      padding: 8px 14px; text-align: right; opacity: 0; transition: opacity 0.15s;
+      border-color: rgba(251, 146, 60, 0.5);
+    }
+    #driftBox.active { opacity: 1; }
+    .drift-title { font-size: 11px; letter-spacing: 1.5px; color: #fb923c; font-weight: 700; }
+    .drift-val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    /* Сенсорное управление */
+    .controls-left, .controls-right {
+      position: absolute; bottom: max(16px, env(safe-area-inset-bottom));
+      display: flex; gap: 12px; pointer-events: auto;
+    }
+    .controls-left { left: max(18px, env(safe-area-inset-left)); align-items: flex-end; }
+    .controls-right { right: max(18px, env(safe-area-inset-right)); align-items: flex-end; }
+
+    .ctrl-btn {
+      width: 72px; height: 68px; border-radius: 16px;
+      background: rgba(15, 20, 30, 0.58); border: 1px solid rgba(255,255,255,0.2);
+      color: #fff; font-size: 22px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .ctrl-btn span { font-size: 11px; font-weight: 600; margin-top: 3px; opacity: 0.85; }
+    .ctrl-btn.pressed { background: rgba(255, 255, 255, 0.28); border-color: #fff; transform: scale(0.95); }
+    .pedal-gas { height: 84px; border-color: rgba(74, 222, 128, 0.4); }
+    .pedal-gas.pressed { background: rgba(74, 222, 128, 0.35); }
+    .pedal-brake { height: 74px; border-color: rgba(248, 113, 113, 0.4); }
+    .pedal-brake.pressed { background: rgba(248, 113, 113, 0.35); }
+
+    /* Окно настроек / Пауза */
+    #settingsModal {
+      position: fixed; inset: 0; z-index: 40; display: none;
+      background: rgba(4, 6, 10, 0.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      padding: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      overflow-y: auto;
+    }
+    .modal-wrap { max-width: 760px; margin: 0 auto; }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-title { font-size: 24px; font-weight: 800; }
+
+    .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; }
+    .setting-card { padding: 12px 14px; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .setting-name { font-size: 14px; font-weight: 600; }
+    .setting-val { font-size: 13px; color: #38bdf8; font-weight: 700; }
+
+    .seg-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .seg-btn {
+      flex: 1; padding: 7px 10px; font-size: 12px; font-weight: 600;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+      color: #fff; border-radius: 9px; cursor: pointer; text-align: center;
+    }
+    .seg-btn.active { background: #fff; color: #05070a; border-color: #fff; }
+    input[type=range] { width: 100%; accent-color: #38bdf8; }
+
+    .modal-footer { display: flex; gap: 12px; margin-top: 16px; justify-content: flex-end; }
+  </style>
+</head>
+<body>
+
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Главное меню -->
+  <div id="mainMenu">
+    <div class="menu-top">
+      <div class="glass badge">BMW M-Cockpit · Day & Night</div>
+      <button class="glass btn-secondary" style="padding: 8px 16px; font-size: 14px;" onclick="openSettings(false)">⚙️ Графика и время суток</button>
+    </div>
+
+    <div class="menu-center">
+      <div class="title">−34°</div>
+      <div class="subtitle">Winter Rally Simulator</div>
+      <div class="mode-grid">
+        <button class="btn-primary" onclick="startGame('endless')">∞ Бесконечное ралли</button>
+        <button class="glass btn-secondary" onclick="startGame('sprint')">🏁 Спринт · 2,5 км</button>
+      </div>
+      <div style="margin-top: 16px; display: flex; gap: 10px; justify-content: center;">
+        <button id="quickDayBtn" class="glass seg-btn" style="max-width: 130px;" onclick="setTimeOfDay('day')">☀️ День</button>
+        <button id="quickNightBtn" class="glass seg-btn active" style="max-width: 130px;" onclick="setTimeOfDay('night')">🌙 Ночь</button>
+      </div>
+    </div>
+
+    <div style="text-align: center; font-size: 12px; color: rgba(255,255,255,0.45);">
+      Полный и задний привод · Процедурная зимняя трасса
+    </div>
+  </div>
+
+  <!-- Игровой интерфейс (HUD) -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="glass stats-box">
+        <div>
+          <div class="stat-val" id="hudDist">0 м</div>
+          <div class="stat-lbl" id="hudModeLbl">Ралли</div>
+        </div>
+        <div>
+          <div class="stat-val" id="hudTime">0:00.0</div>
+          <div class="stat-lbl">Время</div>
+        </div>
+        <div>
+          <div class="stat-val" id="hudFps">60</div>
+          <div class="stat-lbl">FPS</div>
+        </div>
+      </div>
+
+      <div class="glass pacenote">
+        <div class="pn-dir" id="pnDir">⬆️ Прямо</div>
+        <div class="pn-spd" id="pnSpd">Полный газ</div>
+      </div>
+
+      <div class="top-actions">
+        <button class="glass icon-btn" id="btnDayNightHud" onclick="toggleTimeOfDay()" title="День / Ночь">🌙</button>
+        <button class="glass icon-btn" id="btnWipers" onclick="toggleWipers()" title="Дворники">🌧️</button>
+        <button class="glass icon-btn" onclick="openSettings(true)" title="Пауза">⏸️</button>
+      </div>
+    </div>
+
+    <div id="driftBox" class="glass">
+      <div class="drift-title">ЗАНОС</div>
+      <div class="drift-val" id="driftVal">0° · 0 м</div>
+    </div>
+
+    <!-- Левые кнопки (руль) -->
+    <div class="controls-left">
+      <div class="ctrl-btn" id="btnLeft">◀<span>Влево</span></div>
+      <div class="ctrl-btn" id="btnRight">▶<span>Вправо</span></div>
+    </div>
+
+    <!-- Правые кнопки (педали) -->
+    <div class="controls-right">
+      <div class="ctrl-btn" id="btnHandbrake">(P)<span>Ручник</span></div>
+      <div class="ctrl-btn pedal-brake" id="btnBrake">▼<span>Тормоз</span></div>
+      <div class="ctrl-btn pedal-gas" id="btnGas">▲<span>Газ</span></div>
+    </div>
+  </div>
+
+  <!-- Окно настроек графики и паузы -->
+  <div id="settingsModal">
+    <div class="modal-wrap">
+      <div class="modal-header">
+        <div class="modal-title" id="modalHeaderTitle">Настройки графики</div>
+        <button class="glass icon-btn" onclick="closeSettings()">✕</button>
+      </div>
+
+      <div class="settings-grid">
+        <!-- Время суток -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Время суток</span><span class="setting-val" id="lblTime">Ночь</span></div>
+          <div class="seg-group">
+            <button class="seg-btn" id="optDay" onclick="setTimeOfDay('day')">☀️ День</button>
+            <button class="seg-btn active" id="optNight" onclick="setTimeOfDay('night')">🌙 Ночь</button>
+          </div>
+        </div>
+
+        <!-- Пресет графики -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Пресет графики</span><span class="setting-val" id="lblPreset">Высокое</span></div>
+          <div class="seg-group">
+            <button class="seg-btn" onclick="applyPreset('low')">Низко</button>
+            <button class="seg-btn" onclick="applyPreset('med')">Средне</button>
+            <button class="seg-btn active" id="presetHigh" onclick="applyPreset('high')">Высоко</button>
+            <button class="seg-btn" onclick="applyPreset('ultra')">Ультра</button>
+          </div>
+        </div>
+
+        <!-- Масштаб рендера -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Масштаб рендера</span><span class="setting-val" id="lblScale">100%</span></div>
+          <input type="range" id="rngScale" min="50" max="125" step="5" value="100" oninput="updateGraphicsFromUI()" />
+        </div>
+
+        <!-- Дальность прорисовки -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Дальность прорисовки</span><span class="setting-val" id="lblDrawDist">260 м</span></div>
+          <input type="range" id="rngDrawDist" min="120" max="450" step="20" value="260" oninput="updateGraphicsFromUI()" />
+        </div>
+
+        <!-- Качество теней -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Качество теней (День)</span><span class="setting-val" id="lblShadows">Средние</span></div>
+          <div class="seg-group">
+            <button class="seg-btn" onclick="setShadows(0)">Выкл</button>
+            <button class="seg-btn" onclick="setShadows(512)">Низк.</button>
+            <button class="seg-btn active" onclick="setShadows(1024)">Средн.</button>
+            <button class="seg-btn" onclick="setShadows(2048)">Высок.</button>
+          </div>
+        </div>
+
+        <!-- Плотность леса -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Плотность леса (ёлки)</span><span class="setting-val" id="lblTrees">100%</span></div>
+          <input type="range" id="rngTrees" min="30" max="150" step="10" value="100" oninput="updateGraphicsFromUI()" />
+        </div>
+
+        <!-- Снегопад -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Интенсивность снегопада</span><span class="setting-val" id="lblSnow">Средний</span></div>
+          <div class="seg-group">
+            <button class="seg-btn" onclick="setSnowCount(0)">Выкл</button>
+            <button class="seg-btn" onclick="setSnowCount(600)">Лёгкий</button>
+            <button class="seg-btn active" onclick="setSnowCount(1600)">Средний</button>
+            <button class="seg-btn" onclick="setSnowCount(3200)">Метель</button>
+          </div>
+        </div>
+
+        <!-- Подсветка салона -->
+        <div class="glass setting-card">
+          <div class="setting-row"><span class="setting-name">Амбиент салона BMW M</span><span class="setting-val" id="lblAmbient">Голубой M</span></div>
+          <div class="seg-group">
+            <button class="seg-btn active" onclick="setAmbientColor(0x00a8ff, 'Голубой M')">Голубой</button>
+            <button class="seg-btn" onclick="setAmbientColor(0xff2a55, 'Красный Sport')">Красный</button>
+            <button class="seg-btn" onclick="setAmbientColor(0xff8c00, 'Янтарь')">Янтарь</button>
+            <button class="seg-btn" onclick="setAmbientColor(0x000000, 'Выкл')">Выкл</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" id="pauseActions">
+        <button class="glass btn-secondary" onclick="resetCar()">🔄 На старт</button>
+        <button class="glass btn-secondary" onclick="exitToMenu()">🏠 В меню</button>
+        <button class="btn-primary" onclick="closeSettings()">▶️ Продолжить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js r128 (стабильно работает на всех iOS WebView) -->
+  <script src="https://cloudflare.com"></script>
+  <script src="game.js"></script>
+</body>
+</html>
