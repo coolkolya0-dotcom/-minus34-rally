@@ -6,6 +6,7 @@ workflows:
     scripts:
       - name: Install dependencies and copy Three.js
         script: |
+          set -e
           npm install
           npm install three@0.128.0 --no-save
           cp node_modules/three/build/three.min.js www/three.min.js
@@ -13,10 +14,13 @@ workflows:
           npx cap sync ios
       - name: Install CocoaPods
         script: |
+          set -e
           cd ios/App
+          sed -i '' "s/platform :ios, '13.0'/platform :ios, '15.0'/g" Podfile
           pod install
       - name: Configure Landscape and Fullscreen
         script: |
+          set -e
           PLIST="ios/App/App/Info.plist"
           /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" || true
           /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
@@ -28,11 +32,13 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :UIViewControllerBasedStatusBarAppearance bool false" "$PLIST"
       - name: Build Unsigned IPA
         script: |
+          set -e
           xcodebuild -workspace ios/App/App.xcworkspace \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
