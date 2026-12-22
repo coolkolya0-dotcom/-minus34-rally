@@ -6,18 +6,22 @@ const cfg = {
   timeOfDay: 'night',
   renderScale: 0.90,
   fov: 72,
+  mirrorMode: 2, // 0 = выкл, 2 = 30 FPS (раз в 2 кадра), 1 = 60 FPS
   mirrorRes: 256,
   shadowRes: 1024,
-  drawDist: 260,
+  drawDist: 250,
+  treeDensity: 1.0,
   snowCount: 1800,
+  fpsLimit: 60,
   wipersOn: true,
-  soundOn: true
+  soundVol: 0.80
 };
 
 const state = {
   playing: false,
   paused: false,
   mode: 'endless',
+  finished: false,
   dist: 0,
   time: 0,
   speed: 0,
@@ -72,7 +76,6 @@ function initAudio() {
   engineOsc1.start();
   engineOsc2.start();
 
-  // Свист турбины
   turboGain = audioCtx.createGain();
   turboGain.gain.value = 0.0;
   turboOsc = audioCtx.createOscillator();
@@ -84,9 +87,9 @@ function initAudio() {
 }
 
 function triggerExhaustPop() {
-  if (!audioCtx || !cfg.soundOn) return;
+  if (!audioCtx || cfg.soundVol <= 0.01) return;
   const now = audioCtx.currentTime;
-  const bufSize = audioCtx.sampleRate * 0.14;
+  const bufSize = Math.floor(audioCtx.sampleRate * 0.14);
   const buffer = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < bufSize; i++) {
@@ -100,7 +103,7 @@ function triggerExhaustPop() {
   popFilter.frequency.value = 260;
 
   const popGain = audioCtx.createGain();
-  popGain.gain.setValueAtTime(0.32, now);
+  popGain.gain.setValueAtTime(0.32 * cfg.soundVol, now);
   popGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
 
   noise.connect(popFilter);
@@ -111,7 +114,7 @@ function triggerExhaustPop() {
 
 function updateAudio() {
   if (!audioCtx || !engineGain) return;
-  if (!cfg.soundOn || !state.playing || state.paused) {
+  if (cfg.soundVol <= 0.01 || !state.playing || state.paused) {
     engineGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.06);
     turboGain.gain.setTargetAtTime(0.0, audioCtx.currentTime, 0.06);
     return;
@@ -121,10 +124,10 @@ function updateAudio() {
   engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
   engineOsc2.frequency.setTargetAtTime(baseFreq * 1.5, now, 0.04);
 
-  const load = input.gas ? 0.16 : 0.075;
+  const load = (input.gas ? 0.16 : 0.075) * cfg.soundVol;
   engineGain.gain.setTargetAtTime(load, now, 0.05);
 
-  const turboLevel = input.gas && state.rpm > 3400 ? ((state.rpm - 3400) / 4100) * 0.035 : 0.0;
+  const turboLevel = input.gas && state.rpm > 3400 ? ((state.rpm - 3400) / 4100) * 0.035 * cfg.soundVol : 0.0;
   turboOsc.frequency.setTargetAtTime(1600 + (state.rpm / 7500) * 2600, now, 0.06);
   turboGain.gain.setTargetAtTime(turboLevel, now, 0.06);
 }
@@ -142,7 +145,15 @@ renderer.toneMappingExposure = 1.15;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(cfg.fov, window.innerWidth / window.innerHeight, 0.06, cfg.drawDist);
 
-// === ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ (КОЖА, КАРБОН, ХВОЯ, СНЕЖНАЯ КОЛЕЯ) ===
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+});
+
+// === ПРОЦЕДУРНЫЕ PBR-ТЕКСТУРЫ ===
 function makeLeatherTexture() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
@@ -186,7 +197,6 @@ function makeSnowRoadTexture() {
   ctx.fillStyle = '#cfd8e3';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Укатанная ледяная колея
   const gradL = ctx.createLinearGradient(75, 0, 175, 0);
   gradL.addColorStop(0, 'rgba(130, 145, 165, 0)');
   gradL.addColorStop(0.5, 'rgba(110, 128, 150, 0.55)');
@@ -201,7 +211,6 @@ function makeSnowRoadTexture() {
   ctx.fillStyle = gradR;
   ctx.fillRect(337, 0, 100, 512);
 
-  // Зернистость снега и кристаллики
   for (let i = 0; i < 14000; i++) {
     const bright = Math.random() > 0.45;
     ctx.fillStyle = bright ? 'rgba(255,255,255,0.45)' : 'rgba(85,100,120,0.22)';
@@ -232,7 +241,8 @@ const leatherTex = makeLeatherTexture();
 const carbonTex = makeCarbonTexture();
 const roadTex = makeSnowRoadTexture();
 const pineTex = makePineTexture();
-// === ОСВЕЩЕНИЕ И НЕБО (ДЕНЬ / НОЧЬ) ===
+
+// === ОСВЕЩЕНИЕ И НЕБО ===
 const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x64748b, 0.2);
 scene.add(hemiLight);
 
@@ -251,13 +261,11 @@ sunLight.shadow.camera.bottom = -shadowBound;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
-// Группа автомобиля и кокпита
 const carGroup = new THREE.Group();
 scene.add(carGroup);
 carGroup.add(camera);
 camera.position.set(-0.34, 1.15, 0.14);
 
-// Фары (реалистичный широкий и дальний пучок)
 const headLightL = new THREE.SpotLight(0xeef6ff, 4.2, 145, Math.PI * 0.25, 0.55, 1.1);
 headLightL.position.set(-0.66, 0.72, -1.85);
 headLightL.target.position.set(-1.6, 0.1, -38);
@@ -268,7 +276,6 @@ headLightR.position.set(0.66, 0.72, -1.85);
 headLightR.target.position.set(1.6, 0.1, -38);
 carGroup.add(headLightR, headLightR.target);
 
-// Мягкая подсветка салона ночью
 const cabinLight = new THREE.PointLight(0x00a8ff, 0.45, 1.8);
 cabinLight.position.set(-0.1, 1.05, -0.25);
 carGroup.add(cabinLight);
@@ -286,12 +293,10 @@ const matCarbon = new THREE.MeshStandardMaterial({
 const matChrome = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.22, metalness: 0.85 });
 const matAmbient = new THREE.MeshBasicMaterial({ color: 0x00a8ff });
 
-// Торпедо и козырёк
 const dashMain = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.32, 0.62), matLeather);
 dashMain.position.set(0, 0.74, -0.58);
 cockpit.add(dashMain);
 
-// Дверная карта слева и подоконник
 const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.46, 1.15), matLeather);
 doorPanel.position.set(-0.79, 0.76, -0.25);
 cockpit.add(doorPanel);
@@ -300,7 +305,6 @@ const doorAmbient = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.012, 0.95), ma
 doorAmbient.position.set(-0.72, 0.86, -0.22);
 cockpit.add(doorAmbient);
 
-// Карбоновая накладка и амбиентная полоса на торпедо
 const carbonBar = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.055, 0.04), matCarbon);
 carbonBar.position.set(0, 0.83, -0.28);
 cockpit.add(carbonBar);
@@ -309,7 +313,6 @@ const dashAmbient = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.01, 0.045), mat
 dashAmbient.position.set(0, 0.80, -0.275);
 cockpit.add(dashAmbient);
 
-// Изогнутый цифровой дисплей (приборка + мультимедиа)
 const dashCanvas = document.createElement('canvas');
 dashCanvas.width = 640;
 dashCanvas.height = 192;
@@ -325,7 +328,6 @@ curvedDisplay.rotation.x = -0.12;
 curvedDisplay.rotation.y = 0.09;
 cockpit.add(curvedDisplay);
 
-// Стойки лобового стекла и потолок
 const pillarL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.68, 0.08), matLeather);
 pillarL.position.set(-0.75, 1.18, -0.35);
 pillarL.rotation.set(0.48, 0, -0.11);
@@ -340,8 +342,10 @@ const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.08, 0.26), matLe
 roofHeader.position.set(0, 1.45, -0.14);
 cockpit.add(roofHeader);
 
-// === ЖИВЫЕ ЗЕРКАЛА ЗАДНЕГО ВИДА (САЛОННОЕ И БОКОВОЕ) ===
-let mirrorTarget = new THREE.WebGLRenderTarget(cfg.mirrorRes, cfg.mirrorRes);
+// === ЖИВЫЕ ЗЕРКАЛА ЗАДНЕГО ВИДА ===
+const mirrorTargetRear = new THREE.WebGLRenderTarget(cfg.mirrorRes, cfg.mirrorRes);
+const mirrorTargetSide = new THREE.WebGLRenderTarget(cfg.mirrorRes, cfg.mirrorRes);
+
 const mirrorCamRear = new THREE.PerspectiveCamera(52, 2.6, 0.2, 130);
 mirrorCamRear.position.set(0, 1.25, 0.4);
 mirrorCamRear.rotation.y = Math.PI;
@@ -352,7 +356,6 @@ mirrorCamSide.position.set(-0.88, 0.98, -0.25);
 mirrorCamSide.rotation.y = Math.PI - 0.14;
 carGroup.add(mirrorCamSide);
 
-// Салонное зеркало
 const rearMirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.028), matCarbon);
 rearMirrorFrame.position.set(0.02, 1.34, -0.24);
 rearMirrorFrame.rotation.y = -0.16;
@@ -360,14 +363,13 @@ cockpit.add(rearMirrorFrame);
 
 const rearMirrorGlass = new THREE.Mesh(
   new THREE.PlaneGeometry(0.22, 0.056),
-  new THREE.MeshBasicMaterial({ map: mirrorTarget.texture })
+  new THREE.MeshBasicMaterial({ map: mirrorTargetRear.texture })
 );
 rearMirrorGlass.position.set(0.02, 1.34, -0.224);
 rearMirrorGlass.rotation.y = -0.16;
 rearMirrorGlass.scale.x = -1;
 cockpit.add(rearMirrorGlass);
 
-// Левое боковое зеркало (корпус + отражение)
 const sideMirrorHousing = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.105, 0.09), matCarbon);
 sideMirrorHousing.position.set(-0.85, 0.96, -0.42);
 sideMirrorHousing.rotation.y = 0.28;
@@ -375,7 +377,7 @@ cockpit.add(sideMirrorHousing);
 
 const sideMirrorGlass = new THREE.Mesh(
   new THREE.PlaneGeometry(0.155, 0.085),
-  new THREE.MeshBasicMaterial({ map: mirrorTarget.texture })
+  new THREE.MeshBasicMaterial({ map: mirrorTargetSide.texture })
 );
 sideMirrorGlass.position.set(-0.845, 0.96, -0.372);
 sideMirrorGlass.rotation.y = 0.28;
@@ -391,7 +393,6 @@ const glassTex = new THREE.CanvasTexture(glassCanvas);
 
 function paintWindshieldSnow() {
   gCtx.clearRect(0, 0, 512, 256);
-  // Иней по краям стекла
   const grad = gCtx.createRadialGradient(256, 155, 90, 256, 130, 270);
   grad.addColorStop(0, 'rgba(220, 235, 255, 0.0)');
   grad.addColorStop(0.75, 'rgba(220, 235, 255, 0.16)');
@@ -402,7 +403,6 @@ function paintWindshieldSnow() {
   for (let i = 0; i < 420; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 256;
-    // Оставляем сектор работы дворников чище
     const inWiperZone = y > 65 && y < 235 && x > 65 && x < 445;
     if (!inWiperZone || Math.random() > 0.85) {
       gCtx.fillStyle = 'rgba(255, 255, 255, 0.35)';
@@ -423,7 +423,6 @@ windshield.position.set(0, 1.15, -0.52);
 windshield.rotation.x = -0.48;
 cockpit.add(windshield);
 
-// Дворники
 const wiperPivotL = new THREE.Group();
 wiperPivotL.position.set(-0.42, 0.90, -0.64);
 cockpit.add(wiperPivotL);
@@ -438,7 +437,7 @@ const wiperBladeR = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.012, 0.012), ma
 wiperBladeR.position.set(0.21, 0.02, 0);
 wiperPivotR.add(wiperBladeR);
 
-// === СПОРТИВНЫЙ РУЛЬ BMW M (НА ПРАВИЛЬНОЙ ВЫСОТЕ) ===
+// === СПОРТИВНЫЙ РУЛЬ BMW M ===
 const wheelGroup = new THREE.Group();
 wheelGroup.position.set(-0.34, 0.86, -0.25);
 wheelGroup.rotation.x = -0.34;
@@ -467,7 +466,6 @@ const spokeB = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.10, 0.018), matCarbo
 spokeB.position.set(0, -0.085, 0);
 wheelGroup.add(spokeB);
 
-// Подрулевые лепестки
 const paddleL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.085, 0.01), matChrome);
 paddleL.position.set(-0.105, 0.03, -0.025);
 wheelGroup.add(paddleL);
@@ -476,7 +474,6 @@ const paddleR = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.085, 0.01), matChr
 paddleR.position.set(0.105, 0.03, -0.025);
 wheelGroup.add(paddleR);
 
-// Капот автомобиля
 const hood = new THREE.Mesh(
   new THREE.BoxGeometry(1.48, 0.07, 1.38),
   new THREE.MeshStandardMaterial({ color: 0x161e2b, roughness: 0.22, metalness: 0.78 })
@@ -499,6 +496,7 @@ const SEG_COUNT = 135;
 const SEG_LEN = 4.0;
 const ROAD_WIDTH = 9.4;
 const segments = [];
+const allTrees = [];
 
 const matRoad = new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.62, metalness: 0.12 });
 const matBank = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.94 });
@@ -515,7 +513,6 @@ for (let i = 0; i < SEG_COUNT; i++) {
   roadMesh.receiveShadow = true;
   g.add(roadMesh);
 
-  // Сугробы вдоль обочины
   const bankL = new THREE.Mesh(new THREE.BoxGeometry(34, 0.65, SEG_LEN + 0.15), matBank);
   bankL.position.set(-ROAD_WIDTH / 2 - 17, 0.24, 0);
   bankL.receiveShadow = true;
@@ -526,7 +523,6 @@ for (let i = 0; i < SEG_COUNT; i++) {
   bankR.receiveShadow = true;
   g.add(bankR);
 
-  // Дорожные столбики со светоотражателями
   if (i % 5 === 0) {
     for (let s of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.95, 0.06), matPost);
@@ -537,10 +533,9 @@ for (let i = 0; i < SEG_COUNT; i++) {
     }
   }
 
-  // Многоярусные тёмные ели с текстурой хвои
-  for (let t = 0; t < 4; t++) {
+  for (let t = 0; t < 6; t++) {
     const side = t % 2 === 0 ? -1 : 1;
-    const distFromRoad = ROAD_WIDTH / 2 + 2.2 + Math.random() * 20;
+    const distFromRoad = ROAD_WIDTH / 2 + 2.2 + Math.random() * 22;
     const tree = new THREE.Group();
 
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 2.4, 6), matTrunk);
@@ -561,14 +556,16 @@ for (let i = 0; i < SEG_COUNT; i++) {
     const scale = 0.8 + Math.random() * 0.85;
     tree.scale.set(scale, scale, scale);
     tree.position.set(side * distFromRoad, 0, (Math.random() - 0.5) * SEG_LEN);
+    tree.userData.rand = Math.random();
     g.add(tree);
+    allTrees.push(tree);
   }
 
   scene.add(g);
   segments.push(g);
 }
 
-// === СНЕГОПАД И СНЕЖНАЯ ПЫЛЬ ИЗ-ПОД КОЛЁС ===
+// === СНЕГОПАД ===
 const MAX_SNOW = 2400;
 const snowGeo = new THREE.BufferGeometry();
 const snowPos = new Float32Array(MAX_SNOW * 3);
@@ -612,12 +609,20 @@ function setTimeOfDay(mode) {
     renderer.toneMappingExposure = 1.25;
   }
 
-  document.getElementById('lblTod').textContent = isDay ? 'День' : 'Ночь';
-  document.getElementById('hudTodBtn').textContent = isDay ? '☀️' : '🌙';
-  document.getElementById('setDayBtn').classList.toggle('active', isDay);
-  document.getElementById('setNightBtn').classList.toggle('active', !isDay);
-  document.getElementById('menuDayBtn').classList.toggle('active', isDay);
-  document.getElementById('menuNightBtn').classList.toggle('active', !isDay);
+  const valTod = document.getElementById('valTod');
+  if (valTod) valTod.textContent = isDay ? 'День' : 'Ночь';
+
+  const hudTodBtn = document.getElementById('hudTodBtn');
+  if (hudTodBtn) hudTodBtn.textContent = isDay ? '🌙' : '☀️';
+
+  const optDay = document.getElementById('optDay');
+  const optNight = document.getElementById('optNight');
+  const menuDayBtn = document.getElementById('menuDayBtn');
+  const menuNightBtn = document.getElementById('menuNightBtn');
+  if (optDay) optDay.classList.toggle('active', isDay);
+  if (optNight) optNight.classList.toggle('active', !isDay);
+  if (menuDayBtn) menuDayBtn.classList.toggle('active', isDay);
+  if (menuNightBtn) menuNightBtn.classList.toggle('active', !isDay);
 }
 
 function toggleTimeOfDay() {
@@ -626,71 +631,76 @@ function toggleTimeOfDay() {
 
 function toggleWipers() {
   cfg.wipersOn = !cfg.wipersOn;
-}
-
-function toggleSound() {
-  cfg.soundOn = !cfg.soundOn;
-  document.getElementById('lblSound').textContent = cfg.soundOn ? 'Звук Вкл' : 'Звук Выкл';
-  document.getElementById('btnSoundToggle').classList.toggle('active', cfg.soundOn);
+  const btn = document.getElementById('hudWiperBtn');
+  if (btn) btn.style.opacity = cfg.wipersOn ? '1' : '0.45';
 }
 
 // === НАСТРОЙКИ ГРАФИКИ И КАМЕРЫ ===
+function setActiveSeg(cardIdx, btnIdx) {
+  const cards = document.querySelectorAll('#settingsOverlay .card');
+  if (!cards[cardIdx]) return;
+  const btns = cards[cardIdx].querySelectorAll('.seg');
+  btns.forEach((b, i) => b.classList.toggle('active', i === btnIdx));
+}
+
 function applyPreset(level) {
-  const map = { low: 'Низкое', med: 'Среднее', high: 'Высокое', ultra: 'Ультра' };
-  document.getElementById('lblPreset').textContent = map[level];
+  const map = { low: ['Низко', 0], med: ['Средне', 1], high: ['Высоко', 2], ultra: ['Ультра', 3] };
+  document.getElementById('valPreset').textContent = map[level][0];
+  setActiveSeg(1, map[level][1]);
+
   if (level === 'low') {
     document.getElementById('rngScale').value = 70;
-    document.getElementById('rngDist').value = 160;
-    setMirrors(0); setShadows(0); setSnow(0);
+    document.getElementById('rngDraw').value = 150;
+    document.getElementById('rngTrees').value = 50;
+    setMirrorMode(0); setShadows(0);
+    cfg.snowCount = 300;
   } else if (level === 'med') {
     document.getElementById('rngScale').value = 85;
-    document.getElementById('rngDist').value = 220;
-    setMirrors(128); setShadows(512); setSnow(900);
+    document.getElementById('rngDraw').value = 210;
+    document.getElementById('rngTrees').value = 80;
+    setMirrorMode(2); setShadows(512);
+    cfg.snowCount = 900;
   } else if (level === 'high') {
-    document.getElementById('rngScale').value = 95;
-    document.getElementById('rngDist').value = 280;
-    setMirrors(256); setShadows(1024); setSnow(1800);
+    document.getElementById('rngScale').value = 90;
+    document.getElementById('rngDraw').value = 250;
+    document.getElementById('rngTrees').value = 100;
+    setMirrorMode(2); setShadows(1024);
+    cfg.snowCount = 1800;
   } else if (level === 'ultra') {
     document.getElementById('rngScale').value = 110;
-    document.getElementById('rngDist').value = 380;
-    setMirrors(512); setShadows(2048); setSnow(2400);
+    document.getElementById('rngDraw').value = 390;
+    document.getElementById('rngTrees').value = 140;
+    setMirrorMode(1); setShadows(2048);
+    cfg.snowCount = 2400;
   }
-  syncUI();
+  snowGeo.setDrawRange(0, cfg.snowCount);
+  syncSettings();
 }
 
-function syncUI() {
-  const sc = parseInt(document.getElementById('rngScale').value, 10);
-  const fov = parseInt(document.getElementById('rngFov').value, 10);
-  const dist = parseInt(document.getElementById('rngDist').value, 10);
-
-  cfg.renderScale = sc / 100;
-  cfg.fov = fov;
-  cfg.drawDist = dist;
-
-  document.getElementById('lblScale').textContent = sc + '%';
-  document.getElementById('lblFov').textContent = `${Math.round(1250 / fov)} мм (${fov}°)`;
-  document.getElementById('lblDist').textContent = dist + ' м';
-
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * cfg.renderScale);
-  camera.fov = cfg.fov;
-  camera.far = cfg.drawDist;
-  camera.updateProjectionMatrix();
-  setTimeOfDay(cfg.timeOfDay);
+function setFpsLimit(fps) {
+  cfg.fpsLimit = fps;
+  document.getElementById('valFps').textContent = fps === 0 ? 'Без лимита' : String(fps);
+  const idx = fps === 30 ? 0 : fps === 60 ? 1 : 2;
+  setActiveSeg(3, idx);
 }
 
-function setMirrors(res) {
-  cfg.mirrorRes = res;
-  const lbl = { 0: 'Выкл', 128: 'Вкл (Низк.)', 256: 'Вкл (Средн.)', 512: 'Вкл (Высок.)' };
-  document.getElementById('lblMirrors').textContent = lbl[res];
-  if (res > 0) {
-    mirrorTarget.setSize(res, res);
-  }
+function setMirrorMode(mode) {
+  cfg.mirrorMode = mode;
+  const labels = { 0: 'Выкл', 2: '30 FPS', 1: '60 FPS' };
+  document.getElementById('valMirrors').textContent = labels[mode];
+  const idx = mode === 0 ? 0 : mode === 2 ? 1 : 2;
+  setActiveSeg(4, idx);
+  rearMirrorGlass.visible = mode > 0;
+  sideMirrorGlass.visible = mode > 0;
 }
 
 function setShadows(res) {
   cfg.shadowRes = res;
-  const lbl = { 0: 'Выкл', 512: 'Низкие', 1024: 'Средние', 2048: 'Высокие' };
-  document.getElementById('lblShadows').textContent = lbl[res];
+  const labels = { 0: 'Выкл', 512: 'Низкие', 1024: 'Средние', 2048: 'Высокие' };
+  document.getElementById('valShadows').textContent = labels[res];
+  const idx = res === 0 ? 0 : res === 512 ? 1 : res === 1024 ? 2 : 3;
+  setActiveSeg(5, idx);
+
   renderer.shadowMap.enabled = res > 0;
   sunLight.castShadow = res > 0;
   if (res > 0) {
@@ -702,14 +712,40 @@ function setShadows(res) {
   }
 }
 
-function setSnow(count) {
-  cfg.snowCount = count;
-  snowGeo.setDrawRange(0, count);
+function syncSettings() {
+  const sc = parseInt(document.getElementById('rngScale').value, 10);
+  const lensMm = parseInt(document.getElementById('rngFov').value, 10);
+  const dist = parseInt(document.getElementById('rngDraw').value, 10);
+  const treesPct = parseInt(document.getElementById('rngTrees').value, 10);
+  const soundPct = parseInt(document.getElementById('rngSound').value, 10);
+
+  cfg.renderScale = sc / 100;
+  cfg.fov = Math.round(1300 / lensMm);
+  cfg.drawDist = dist;
+  cfg.treeDensity = treesPct / 150;
+  cfg.soundVol = soundPct / 100;
+
+  document.getElementById('valScale').textContent = sc + '%';
+  document.getElementById('valFov').textContent = lensMm + ' мм';
+  document.getElementById('valDraw').textContent = dist + ' м';
+  document.getElementById('valTrees').textContent = treesPct + '%';
+  document.getElementById('valSound').textContent = soundPct === 0 ? 'Выкл' : `Вкл (${soundPct}%)`;
+
+  for (let i = 0; i < allTrees.length; i++) {
+    allTrees[i].visible = allTrees[i].userData.rand <= cfg.treeDensity;
+  }
+
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * cfg.renderScale);
+  camera.fov = cfg.fov;
+  camera.far = cfg.drawDist;
+  camera.updateProjectionMatrix();
+  setTimeOfDay(cfg.timeOfDay);
 }
 
 // === УПРАВЛЕНИЕ И ИНТЕРФЕЙС ===
 function bindPad(id, key) {
   const el = document.getElementById(id);
+  if (!el) return;
   const down = (e) => { e.preventDefault(); initAudio(); input[key] = true; el.classList.add('pressed'); };
   const up = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('pressed'); };
   el.addEventListener('touchstart', down, { passive: false });
@@ -726,46 +762,48 @@ bindPad('btnGas', 'gas');
 bindPad('btnBrake', 'brake');
 bindPad('btnHandbrake', 'handbrake');
 
-function startGame(mode) {
+function startRally(mode) {
   initAudio();
   state.mode = mode;
   state.playing = true;
   state.paused = false;
+  state.finished = false;
   document.getElementById('mainMenu').style.display = 'none';
   document.getElementById('hud').style.display = 'block';
-  document.getElementById('hudSub').textContent = mode === 'sprint' ? 'СПРИНТ · 2,5 КМ' : 'БЕСКОНЕЧНОЕ РАЛЛИ';
-  resetCar();
+  restartRun();
 }
 
-function resetCar() {
+function restartRun() {
   state.dist = 0;
   state.time = 0;
   state.speed = 0;
+  state.finished = false;
   state.z = 0;
   state.x = roadCenterX(0);
   state.heading = Math.atan(roadSlope(0));
   state.velAngle = state.heading;
   state.driftDeg = 0;
   state.driftDist = 0;
-  closeSettings();
+  input.left = input.right = input.gas = input.brake = input.handbrake = false;
+  closeMenu();
 }
 
-function openSettings(fromPause) {
+function openMenu(fromPause) {
   state.paused = true;
-  document.getElementById('modalTitle').textContent = fromPause ? 'Пауза' : 'Графика и камера';
+  document.getElementById('modalTitle').textContent = fromPause ? 'Пауза' : 'Графика, оптика и звук';
   document.getElementById('pauseFooter').style.display = fromPause ? 'flex' : 'none';
-  document.getElementById('settingsModal').style.display = 'block';
+  document.getElementById('settingsOverlay').style.display = 'block';
 }
 
-function closeSettings() {
+function closeMenu() {
   state.paused = false;
-  document.getElementById('settingsModal').style.display = 'none';
+  document.getElementById('settingsOverlay').style.display = 'none';
 }
 
-function exitMenu() {
+function backToMainMenu() {
   state.playing = false;
   state.paused = false;
-  document.getElementById('settingsModal').style.display = 'none';
+  document.getElementById('settingsOverlay').style.display = 'none';
   document.getElementById('hud').style.display = 'none';
   document.getElementById('mainMenu').style.display = 'flex';
 }
@@ -804,7 +842,6 @@ function updateDashboard() {
   dCtx.font = 'bold 42px -apple-system, sans-serif';
   dCtx.fillText(state.gear, 326, 128);
 
-  // M-триколор и температура -34°C на мультимедиа
   dCtx.fillStyle = '#00a8ff'; dCtx.fillRect(405, 84, 8, 56);
   dCtx.fillStyle = '#1d4ed8'; dCtx.fillRect(416, 84, 8, 56);
   dCtx.fillStyle = '#ff2a55'; dCtx.fillRect(427, 84, 8, 56);
@@ -819,9 +856,11 @@ function updateDashboard() {
 // === ФИЗИКА ДРИФТА И ОБНОВЛЕНИЕ МИРА ===
 let lastFrame = performance.now();
 let frameCounter = 0;
+let fpsTimer = 0;
+let fpsFrames = 0;
+let currentFps = 60;
 
 function stepPhysics(dt) {
-  // Отстрел выхлопа при резком сбросе газа на высоких оборотах
   if (state.lastGas && !input.gas && state.rpm > 4500) {
     triggerExhaustPop();
   }
@@ -832,10 +871,11 @@ function stepPhysics(dt) {
   wheelGroup.rotation.z = state.steer * 1.45;
 
   const maxSpd = 46;
-  if (input.gas) {
+  if (input.gas && !state.finished) {
     state.speed += (maxSpd - state.speed) * dt * 0.72;
-  } else if (input.brake) {
+  } else if (input.brake || state.finished) {
     state.speed -= dt * 25;
+    if (state.finished && state.speed < 0) state.speed = 0;
   } else {
     state.speed *= Math.pow(0.56, dt);
   }
@@ -854,9 +894,12 @@ function stepPhysics(dt) {
   state.x -= Math.sin(state.velAngle) * state.speed * dt;
   state.z -= Math.cos(state.velAngle) * state.speed * dt;
   state.dist = Math.max(0, -state.z);
-  state.time += dt;
+  if (!state.finished) state.time += dt;
 
-  // Мягкий снежный бруствер по краям дороги
+  if (state.mode === 'sprint' && state.dist >= 2500 && !state.finished) {
+    state.finished = true;
+  }
+
   const center = roadCenterX(state.z);
   const off = state.x - center;
   if (Math.abs(off) > ROAD_WIDTH / 2 + 0.5) {
@@ -864,21 +907,19 @@ function stepPhysics(dt) {
     state.x = center + Math.sign(off) * (ROAD_WIDTH / 2 + 0.5);
   }
 
-  // Занос
   const slip = state.heading - state.velAngle;
   const deg = Math.round(Math.abs(slip) * (180 / Math.PI));
-  const driftBox = document.getElementById('driftBox');
+  const driftPanel = document.getElementById('driftPanel');
   if (deg >= 10 && state.speed > 6.5) {
     state.driftDeg = deg;
     state.driftDist += state.speed * dt;
-    driftBox.classList.add('active');
+    driftPanel.classList.add('active');
     document.getElementById('driftVal').textContent = `${state.driftDeg}° · ${state.driftDist.toFixed(1)} м`;
   } else {
     state.driftDist = 0;
-    driftBox.classList.remove('active');
+    driftPanel.classList.remove('active');
   }
 
-  // Передачи и обороты
   const kmh = Math.round(Math.abs(state.speed) * 3.6);
   state.gear = kmh < 34 ? 1 : kmh < 66 ? 2 : kmh < 102 ? 3 : kmh < 138 ? 4 : 5;
   const gMin = [0, 0, 30, 62, 98, 134][state.gear];
@@ -892,7 +933,6 @@ function stepPhysics(dt) {
   sunLight.position.set(state.x + 45, 70, state.z + 35);
   sunLight.target.position.set(state.x, 0, state.z - 20);
 
-  // Обновление сегментов трассы
   const baseIdx = Math.floor(-state.z / SEG_LEN) - 12;
   for (let i = 0; i < SEG_COUNT; i++) {
     const idx = baseIdx + i;
@@ -901,7 +941,6 @@ function stepPhysics(dt) {
     segments[i].rotation.y = Math.atan(roadSlope(z));
   }
 
-  // Снежинки
   const posArr = snowGeo.attributes.position.array;
   for (let i = 0; i < cfg.snowCount; i++) {
     posArr[i * 3 + 1] -= dt * 4.2;
@@ -913,7 +952,6 @@ function stepPhysics(dt) {
   }
   snowGeo.attributes.position.needsUpdate = true;
 
-  // Дворники
   if (cfg.wipersOn) {
     state.wiperPhase += dt * 4.2;
     const ang = Math.max(0, Math.sin(state.wiperPhase)) * 1.15;
@@ -921,11 +959,13 @@ function stepPhysics(dt) {
     wiperPivotR.rotation.z = -ang;
   }
 
-  // Штурман
   const futureSlope = roadSlope(state.z - 46) - roadSlope(state.z);
   const pnDir = document.getElementById('pnDir');
   const pnSpd = document.getElementById('pnSpd');
-  if (futureSlope > 0.16) {
+  if (state.finished) {
+    pnDir.textContent = 'Финиш 2,5 км!';
+    pnSpd.textContent = 'Нажмите ⏸️ для рестарта';
+  } else if (futureSlope > 0.16) {
     pnDir.textContent = 'Влево';
     pnSpd.textContent = futureSlope > 0.34 ? '~ 55 км/ч' : '~ 80 км/ч';
   } else if (futureSlope < -0.16) {
@@ -936,53 +976,75 @@ function stepPhysics(dt) {
     pnSpd.textContent = '~ 110 км/ч';
   }
 
-  // HUD
   document.getElementById('hudSpeed').textContent = kmh;
   document.getElementById('hudGear').textContent = state.gear;
   document.getElementById('hudDist').textContent = Math.round(state.dist) + ' м';
+
   const mins = Math.floor(state.time / 60);
   const secs = (state.time % 60).toFixed(2).padStart(5, '0');
   document.getElementById('hudTime').textContent = `${mins}:${secs}`;
 
-  if (state.mode === 'sprint' && state.dist >= 2500) {
-    alert(`Спринт 2,5 км пройден за ${mins}:${secs}!`);
-    exitMenu();
-  }
+  const todText = cfg.timeOfDay === 'day' ? 'ДЕНЬ' : 'НОЧЬ';
+  document.getElementById('hudSub').innerHTML = `${todText} · −34° · <span id="hudFps">${currentFps}</span> FPS`;
 }
 
-function renderLoop(now) {
-  requestAnimationFrame(renderLoop);
-  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+function renderMirrors() {
+  if (cfg.mirrorMode === 0) return;
+  if (cfg.mirrorMode === 2 && frameCounter % 2 !== 0) return;
+
+  cockpit.visible = false;
+  renderer.setRenderTarget(mirrorTargetRear);
+  renderer.render(scene, mirrorCamRear);
+  renderer.setRenderTarget(mirrorTargetSide);
+  renderer.render(scene, mirrorCamSide);
+  renderer.setRenderTarget(null);
+  cockpit.visible = true;
+}
+
+function animate(now) {
+  requestAnimationFrame(animate);
+
+  const rawDt = (now - lastFrame) / 1000;
+  if (cfg.fpsLimit > 0 && rawDt < (1 / cfg.fpsLimit) * 0.92) return;
   lastFrame = now;
+
+  fpsTimer += rawDt;
+  fpsFrames++;
+  if (fpsTimer >= 0.5) {
+    currentFps = Math.round(fpsFrames / fpsTimer);
+    fpsTimer = 0;
+    fpsFrames = 0;
+  }
+
+  const dt = Math.min(0.05, rawDt);
   frameCounter++;
 
   if (state.playing && !state.paused) {
     stepPhysics(dt);
     updateDashboard();
-    updateAudio();
+    renderMirrors();
   } else if (!state.playing) {
-    carGroup.position.set(roadCenterX(0), 0, 0);
-    carGroup.rotation.y = Math.atan(roadSlope(0));
+    // Живой фоновый пролёт камеры в главном меню
+    state.z -= dt * 8;
+    const cx = roadCenterX(state.z);
+    carGroup.position.set(cx, 0, state.z);
+    carGroup.rotation.y = Math.atan(roadSlope(state.z));
+    const baseIdx = Math.floor(-state.z / SEG_LEN) - 12;
+    for (let i = 0; i < SEG_COUNT; i++) {
+      const idx = baseIdx + i;
+      const z = -idx * SEG_LEN;
+      segments[i].position.set(roadCenterX(z), 0, z);
+      segments[i].rotation.y = Math.atan(roadSlope(z));
+    }
     updateDashboard();
   }
 
-  // Рендер отражений в зеркалах (через кадр для плавных 60 FPS на iPhone)
-  if (cfg.mirrorRes > 0 && frameCounter % 2 === 0) {
-    cockpit.visible = false;
-    renderer.setRenderTarget(mirrorTarget);
-    renderer.render(scene, mirrorCamRear);
-    renderer.setRenderTarget(null);
-    cockpit.visible = true;
-  }
-
+  updateAudio();
   renderer.render(scene, camera);
 }
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-setTimeOfDay('night');
-renderLoop(performance.now());
+// Первичная инициализация сцены и настроек
+syncSettings();
+restartRun();
+state.playing = false;
+requestAnimationFrame(animate);
