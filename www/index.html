@@ -9,7 +9,6 @@
     html, body { width: 100%; height: 100%; overflow: hidden; background: #05070a; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; color: #fff; }
     canvas#gameCanvas { display: block; width: 100%; height: 100%; }
 
-    /* Общий стиль стекла */
     .glass {
       background: rgba(14, 18, 26, 0.72);
       backdrop-filter: blur(14px);
@@ -18,7 +17,6 @@
       border-radius: 14px;
     }
 
-    /* Стартовое меню */
     #mainMenu {
       position: fixed; inset: 0; z-index: 30;
       display: flex; flex-direction: column; justify-content: space-between;
@@ -43,7 +41,6 @@
     }
     .btn-primary:active, .btn-secondary:active { transform: scale(0.96); }
 
-    /* HUD во время заезда */
     #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; display: none; }
     .hud-top {
       position: absolute; top: max(12px, env(safe-area-inset-top));
@@ -54,7 +51,6 @@
     .stat-val { font-size: 18px; font-weight: 700; }
     .stat-lbl { font-size: 11px; color: rgba(255,255,255,0.6); text-transform: uppercase; }
 
-    /* Штурман */
     .pacenote {
       padding: 8px 18px; text-align: center; min-width: 170px;
       border-color: rgba(56, 189, 248, 0.35);
@@ -68,7 +64,6 @@
       font-size: 18px; color: #fff; cursor: pointer;
     }
 
-    /* Индикатор заноса */
     #driftBox {
       position: absolute; right: max(18px, env(safe-area-inset-right)); top: 72px;
       padding: 8px 14px; text-align: right; opacity: 0; transition: opacity 0.15s;
@@ -78,7 +73,6 @@
     .drift-title { font-size: 11px; letter-spacing: 1.5px; color: #fb923c; font-weight: 700; }
     .drift-val { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-    /* Сенсорное управление */
     .controls-left, .controls-right {
       position: absolute; bottom: max(16px, env(safe-area-inset-bottom));
       display: flex; gap: 12px; pointer-events: auto;
@@ -100,7 +94,6 @@
     .pedal-brake { height: 74px; border-color: rgba(248, 113, 113, 0.4); }
     .pedal-brake.pressed { background: rgba(248, 113, 113, 0.35); }
 
-    /* Окно настроек / Пауза */
     #settingsModal {
       position: fixed; inset: 0; z-index: 40; display: none;
       background: rgba(4, 6, 10, 0.82); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
@@ -133,7 +126,6 @@
 
   <canvas id="gameCanvas"></canvas>
 
-  <!-- Главное меню -->
   <div id="mainMenu">
     <div class="menu-top">
       <div class="glass badge">BMW M-Cockpit · Day & Night</div>
@@ -158,7 +150,6 @@
     </div>
   </div>
 
-  <!-- Игровой интерфейс (HUD) -->
   <div id="hud">
     <div class="hud-top">
       <div class="glass stats-box">
@@ -193,13 +184,11 @@
       <div class="drift-val" id="driftVal">0° · 0 м</div>
     </div>
 
-    <!-- Левые кнопки (руль) -->
     <div class="controls-left">
       <div class="ctrl-btn" id="btnLeft">◀<span>Влево</span></div>
       <div class="ctrl-btn" id="btnRight">▶<span>Вправо</span></div>
     </div>
 
-    <!-- Правые кнопки (педали) -->
     <div class="controls-right">
       <div class="ctrl-btn" id="btnHandbrake">(P)<span>Ручник</span></div>
       <div class="ctrl-btn pedal-brake" id="btnBrake">▼<span>Тормоз</span></div>
@@ -207,7 +196,6 @@
     </div>
   </div>
 
-  <!-- Окно настроек графики и паузы -->
   <div id="settingsModal">
     <div class="modal-wrap">
       <div class="modal-header">
@@ -216,7 +204,6 @@
       </div>
 
       <div class="settings-grid">
-        <!-- Время суток -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Время суток</span><span class="setting-val" id="lblTime">Ночь</span></div>
           <div class="seg-group">
@@ -225,7 +212,6 @@
           </div>
         </div>
 
-        <!-- Пресет графики -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Пресет графики</span><span class="setting-val" id="lblPreset">Высокое</span></div>
           <div class="seg-group">
@@ -236,19 +222,16 @@
           </div>
         </div>
 
-        <!-- Масштаб рендера -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Масштаб рендера</span><span class="setting-val" id="lblScale">100%</span></div>
           <input type="range" id="rngScale" min="50" max="125" step="5" value="100" oninput="updateGraphicsFromUI()" />
         </div>
 
-        <!-- Дальность прорисовки -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Дальность прорисовки</span><span class="setting-val" id="lblDrawDist">260 м</span></div>
           <input type="range" id="rngDrawDist" min="120" max="450" step="20" value="260" oninput="updateGraphicsFromUI()" />
         </div>
 
-        <!-- Качество теней -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Качество теней (День)</span><span class="setting-val" id="lblShadows">Средние</span></div>
           <div class="seg-group">
@@ -259,13 +242,11 @@
           </div>
         </div>
 
-        <!-- Плотность леса -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Плотность леса (ёлки)</span><span class="setting-val" id="lblTrees">100%</span></div>
           <input type="range" id="rngTrees" min="30" max="150" step="10" value="100" oninput="updateGraphicsFromUI()" />
         </div>
 
-        <!-- Снегопад -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Интенсивность снегопада</span><span class="setting-val" id="lblSnow">Средний</span></div>
           <div class="seg-group">
@@ -276,7 +257,6 @@
           </div>
         </div>
 
-        <!-- Подсветка салона -->
         <div class="glass setting-card">
           <div class="setting-row"><span class="setting-name">Амбиент салона BMW M</span><span class="setting-val" id="lblAmbient">Голубой M</span></div>
           <div class="seg-group">
@@ -296,8 +276,7 @@
     </div>
   </div>
 
-  <!-- Three.js r128 (стабильно работает на всех iOS WebView) -->
-  <script src="https://cloudflare.com"></script>
+  <script src="three.min.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
