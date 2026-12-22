@@ -45,5 +45,6 @@ workflows:
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/App.app Payload/
           zip -r minus34-ios.ipa Payload
+          zip minus34-ios.ipa.zip minus34-ios.ipa
     artifacts:
-      - minus34-ios.ipa
+      - minus34-ios.ipa.zip
