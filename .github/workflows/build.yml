@@ -23,10 +23,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install dependencies and bundle Three.js offline
+      - name: Install dependencies and copy Three.js
         run: |
           npm install
-          node -e "fetch('https://githubusercontent.com').then(r => r.text()).then(t => require('fs').writeFileSync('www/three.min.js', t))"
+          npm install three@0.128.0 --no-save
+          cp node_modules/three/build/three.min.js www/three.min.js
           npx cap add android
           npx cap sync android
 
@@ -57,17 +58,18 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Install dependencies and bundle Three.js offline
+      - name: Install dependencies and copy Three.js
         run: |
           npm install
-          node -e "fetch('https://githubusercontent.com').then(r => r.text()).then(t => require('fs').writeFileSync('www/three.min.js', t))"
+          npm install three@0.128.0 --no-save
+          cp node_modules/three/build/three.min.js www/three.min.js
           npx cap add ios
           npx cap sync ios
 
       - name: Install CocoaPods dependencies
         run: |
           cd ios/App
-          pod install --repo-update || pod install
+          pod install
 
       - name: Set Landscape Orientation in Info.plist
         run: |
